@@ -26,7 +26,7 @@ export type AccessibilitySummary = {
   states: AccessibilityStateResult[];
 };
 
-export type AccessibilityScanAttachment = Pick<
+export type AccessibilityStateAttachment = Pick<
   AccessibilityStateResult,
   'caseId' | 'title' | 'tags' | 'state' | 'currentRuleIds' | 'newRuleIds' | 'removedRuleIds'
 >;

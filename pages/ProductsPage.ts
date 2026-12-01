@@ -3,10 +3,12 @@ import { BasePage } from './BasePage';
 import { actAndConfirmDemoRequest, actAndExpectHealthyNavigation, gotoDemoPage } from './app-navigation';
 
 export class ProductsPage extends BasePage {
+  readonly searchButton: Locator;
   private readonly productCards: Locator;
 
   constructor(page: Page) {
     super(page);
+    this.searchButton = page.locator('#submit_search');
     this.productCards = page.locator('.features_items .product-image-wrapper');
   }
 
@@ -20,25 +22,43 @@ export class ProductsPage extends BasePage {
     await expect(this.productCards.first()).toBeVisible();
   }
 
-  async searchFor(productName: string): Promise<void> {
+  async searchFor(productName: string, input: 'pointer' | 'keyboard' = 'pointer'): Promise<void> {
     const searchInput = this.page.locator('#search_product');
-    const searchButton = this.page.locator('#submit_search');
     const searchedProductsHeading = this.page.getByRole('heading', { name: /Searched Products/i });
 
     await actAndExpectHealthyNavigation(this.page, {
       act: async () => {
         await expect(searchInput).toBeVisible();
-        await expect(searchButton).toBeVisible();
-        await searchInput.fill(productName);
-        await searchButton.click();
+        await expect(this.searchButton).toBeVisible();
+        if (input === 'keyboard') {
+          await this.searchByKeyboard(searchInput, productName);
+        } else {
+          await searchInput.fill(productName);
+          await this.searchButton.click();
+        }
       },
       expectReady: async () => {
+        await expect(this.page).toHaveURL((url) => url.searchParams.get('search') === productName);
         await expect(searchedProductsHeading).toBeVisible();
       },
       recover: async () => {
         await gotoDemoPage(this.page, '/products');
       }
     });
+  }
+
+  private async searchByKeyboard(searchInput: Locator, productName: string): Promise<void> {
+    // Bound traversal so an unreachable field fails without tabbing through the page indefinitely.
+    for (let tabCount = 0; tabCount < 30; tabCount += 1) {
+      await this.page.keyboard.press('Tab');
+      if (await searchInput.evaluate((field) => field === document.activeElement)) break;
+    }
+    await expect(searchInput).toBeFocused();
+    await this.page.keyboard.press('ControlOrMeta+a');
+    await this.page.keyboard.type(productName);
+    await this.page.keyboard.press('Tab');
+    await expect(this.searchButton).toBeFocused();
+    await this.page.keyboard.press('Enter');
   }
 
   async expectSearchResultsFor(productName: string): Promise<void> {

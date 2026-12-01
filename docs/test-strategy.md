@@ -4,13 +4,18 @@
 
 Prove that high-value ecommerce journeys on Automation Exercise can be automated with maintainable Playwright TypeScript code and business-readable reporting.
 
-This strategy reflects my manual QA judgment. I used AI to accelerate implementation and compare options, but I selected the risks, challenged generated code, validated behavior against the live site, and kept the evidence understandable for recruiters, QA leads, and engineers.
+The risks were selected by manual QA judgment; AI accelerated implementation under human review ([how](ai-testing-workflow.md)).
 
 ## Scope
 
 The portfolio's primary scope is UI E2E flows, and every risk, total and dashboard figure in this document describes that suite.
 
-API testing was deliberately held back until the UI suite was operated like a real quality system: protected by CI, readable in business terms, reviewed with intent, and connected to defect triage. It was then added as a separate layer in `api-contract/`, with its own package, workflow and generated counts, so it cannot change the UI evidence. It began read-only, and its account-changing suite was allowed to run unattended only after three clean manual runs on separate days. Its read-only suite covers catalog, search, login-check, account-lookup and unsupported-method contracts, plus a one-way check that the product records the UI tests depend on still match the live catalog, so a site-side data change is reported once, as data, rather than as scattered browser failures. A second suite covers the account lifecycle - create, update and delete - and is confined to throwaway accounts the package generates for itself, so it never touches an account a person owns; every account it creates is recorded before the request is sent and proven deleted afterwards. The API contract is asserted from the response body, because this API answers HTTP 200 even when it refuses a request. Its scope, commands and current evidence are in [README.md](../README.md) and [AGENTS.md](../AGENTS.md).
+API testing was deliberately held back until the UI suite was operated like a real quality system: protected by CI, readable in business terms, and connected to defect triage. It was then added as a separate layer in `api-contract/`, with its own package, workflow and generated counts, so it cannot change the UI evidence:
+
+- **Read suite:** catalog, search, login-check, account-lookup and unsupported-method contracts, plus a one-way check that the product records the UI tests depend on still match the live catalog - so a site-side data change is reported once, as data, rather than as scattered browser failures.
+- **Lifecycle suite:** create, update and delete, confined to throwaway accounts the package generates. Every account is recorded before its request is sent and proven deleted afterwards. It ran unattended only after three clean manual runs on separate days.
+
+Contracts are asserted from the response body, because this API answers HTTP 200 even when it refuses a request. Commands and current evidence are in [README.md](../README.md) and [AGENTS.md](../AGENTS.md).
 
 ## Design Principles
 
@@ -47,23 +52,9 @@ Avoid brittle full DOM chains, unscoped indexes, and selectors copied from DevTo
 
 ## Quality Gates
 
-The `main` branch should represent a trustworthy version of the framework. Changes are expected to pass the same checks locally and in CI:
+`main` is protected, and even solo work goes through short-lived branches and pull requests that state the user risk, changed coverage and validation evidence. The required pull-request check (Ubuntu) runs typecheck, ESLint, report-tooling unit tests, coverage freshness, the informational accessibility checks, and the focused `@smoke|@session` gate in Chromium, Firefox and WebKit.
 
-- TypeScript typecheck.
-- ESLint.
-- Playwright focused smoke/session execution for pull-request confidence.
-- Business report generation.
-
-GitHub Actions separates merge confidence from full regression evidence. The Ubuntu pull-request workflow proves the suite compiles, follows code-quality rules, runs the focused `@smoke|@session` gate in Chromium, Firefox, and WebKit, and produces technical evidence. A full-regression workflow runs the complete browser-scenario suite after merges to `main`, on schedule, and on manual dispatch. Merges and manual dispatches also publish the business dashboard when the `PUBLISH_DASHBOARD` repository variable is `true`; scheduled runs produce evidence without republishing. Live-site workflows use a shared concurrency group so Dependabot, pull-request, and full-regression runs do not execute against the public demo site at the same time. A weekly or manually dispatched Windows/macOS workflow runs the focused smoke and session compatibility set without tripling public-site traffic on every change.
-
-## Pull Request Workflow
-
-Even when working solo, changes should be developed through short-lived branches and pull requests. This demonstrates team-ready automation habits:
-
-- Keep `main` protected as the stable branch.
-- Use PRs to explain the user risk, changed coverage, and validation evidence.
-- Review generated reports before merging.
-- Treat CI failures as investigation signals, not noise.
+Full regression runs the complete browser-scenario suite on pushes to `main`, a weekly schedule, and manual dispatch; pushes and manual dispatches also publish the business dashboard when the `PUBLISH_DASHBOARD` repository variable is `true`. A weekly Windows/macOS workflow runs the focused set without tripling public-site traffic on every change. All live-site workflows share one concurrency group, so they never hit the demo site at the same time.
 
 ## Test Taxonomy
 
@@ -77,25 +68,23 @@ Tags describe the role of each scenario:
 | `@edge` | Boundary or less common but meaningful user behavior. |
 | `@session` | Refresh, browser-back, and state persistence behavior. |
 
-This tag strategy makes the suite easier to run, explain, and scale.
-
 ## Accessibility Testing
 
-The project runs five representative automated accessibility scans in Chromium: home, product listing/search results, product detail, a populated cart, and authenticated checkout. Run them separately with `npm run test:a11y`; they are not included in the functional scenario or cross-browser execution totals.
+The project runs axe scans in Chromium on home, product listing/search results, product detail, a populated cart, and authenticated checkout. It also measures the Search button boundary against its background and checks keyboard focus and Escape dismissal in the guest checkout dialog. Run these checks with `npm run test:a11y`. The accessibility suite has its own results and coverage totals.
 
 The scans use axe and explicitly target WCAG 2.1 Level A and AA rules through the `wcag2a`, `wcag2aa`, `wcag21a`, and `wcag21aa` tags. Axe is an automated accessibility rules engine. It finds programmatically detectable problems such as missing accessible names, invalid ARIA, structural issues, and some color-contrast failures, but it does not establish complete WCAG conformance.
 
-Each known finding is fingerprinted by `(page state, axe rule ID)`. A rule already documented on home is therefore still a regression if it first appears on cart. New fingerprints fail their scan with rule, impact, affected-node, and help-link evidence. Removed fingerprints produce a warning without failing, because they may represent a genuine site fix; the stale baseline entry should then be reviewed. Tests never update the baseline automatically. Adding or removing a fingerprint requires a reviewed change to `tests/accessibility/accessibility-baseline.ts` with evidence and a written rationale.
+Each known finding is fingerprinted by page state and rule or check ID. A rule already documented on home is therefore still a regression if it first appears on cart. New fingerprints fail their check and include evidence. Removed fingerprints produce a warning for baseline review. On 2026-11-23, the public demo showed a Search button boundary below 3:1 and missing focus entry, Escape dismissal, and focus restoration in the guest checkout dialog. The targeted tests record these findings in `tests/accessibility/accessibility-baseline.ts` and attach the observed results. Changing the baseline requires review with evidence and a written rationale.
 
 The suite reuses normal UI setup for stateful pages and blocks known advertising traffic. If consecutive scans differ, third-party iframe leakage is the first condition to verify. The CI job is informational by design and cannot block the functional workflow or Pages deployment because this repository does not own the target application.
 
-Accessibility scans use their own traceable taxonomy: `@A11Y001` through `@A11Y005` are stable case IDs, `@accessibility` identifies the coverage area, `@wcag21aa` declares WCAG 2.1 Level A/AA scope, and `@regression` describes fingerprint regression detection. Positive, negative, edge, and session tags are not applied because these scans evaluate standards risk for representative page states rather than functional-path categories.
+Accessibility checks use stable `@A11Y` case IDs. `@accessibility` identifies the coverage area, `@wcag21aa` declares WCAG 2.1 Level A/AA scope, and `@regression` describes fingerprint regression detection.
 
 The accessibility reporter writes a machine-readable summary for the business dashboard. That panel remains separate from functional pass rate, module health, confidence scoring, and the coverage totals. Known baseline rule IDs are displayed honestly as existing findings rather than being presented as zero violations.
 
 Because the scans are a separate suite, they must run before the business report is generated or the summary does not exist yet. Both CI workflows therefore run `npm run test:a11y` ahead of the functional suite, and both treat it as informational: a baseline regression on the externally owned demo site is recorded in the panel but does not fail the workflow or block dashboard publishing. When the scans have not run, the panel states that results are unavailable rather than implying a clean baseline — so a locally generated report shows an empty panel unless `npm run test:a11y` ran first.
 
-Manual review remains necessary for keyboard-only operation, visible and logical focus order, keyboard traps, screen-reader flow, meaningful alternative-text quality, and understandable labels and error messages. Automated results are evidence of regression coverage, not a claim of accessibility certification.
+Keyboard behavior is automated only for the guest checkout dialog. Manual review remains necessary for keyboard-only operation elsewhere, visible and logical focus order, keyboard traps, screen-reader flow, meaningful alternative-text quality, and understandable labels and error messages. Automated results are evidence of regression coverage, not a claim of accessibility certification.
 
 ## Coverage Matrix
 
@@ -103,10 +92,10 @@ This matrix summarizes the distinct risks covered by the UI suite; the current s
 
 | Area | Positive paths | Negative paths | Edge cases | Session and resilience |
 | --- | --- | --- | --- | --- |
-| Authentication | Register and delete account; logout and login again | Invalid login; required login fields; invalid signup email; duplicate email | Names containing spaces and punctuation | Refresh and browser-back preserve login |
+| Authentication | Register and delete account; logout and login again | Invalid login, including an incorrect password with punctuation; required login fields; invalid signup email; duplicate email | Names containing spaces and punctuation | Refresh preserves logout; refresh and browser-back preserve login |
 | Cart | Add and remove products; selected quantity; price and line total; cart after login; subscription | Empty cart hides checkout | Remove last item; add the same item twice; recommended item | Refresh, browser-back, and browser-context restart preserve cart |
-| Checkout | Registered, register-during-checkout, and login-before-checkout paths; multiple-product review; address match; order placement; invoice | Guest checkout prompt; required payment fields | Long order comment | Refresh, browser-back, and browser-context restart preserve checkout |
-| Product discovery | Product list and details; exact search; search-to-detail; brand switching; review submission | No-result search; invalid product route; required and valid review email | Partial search | Refresh and browser-back preserve a healthy product journey |
+| Checkout | Registered, register-during-checkout, and login-before-checkout paths; multiple-product review and order total; address match; order placement; invoice | Guest checkout prompt; required payment fields | Long order comment | Refresh, browser-back, and browser-context restart preserve checkout |
+| Product discovery | Product list and details; exact search; keyboard search; search-to-detail; brand switching; review submission | Recovery from a no-result search; invalid product route; required and valid review email | Partial search | Refresh and browser-back preserve a healthy product journey |
 | Home experience | Core navigation; product discovery sections; subscription | Required and valid subscription email | Plus-address subscription; scroll controls | Refresh and browser-back return a healthy home page |
 | Customer support | Contact submission; attachment selection | Required and valid contact email | Long message with punctuation | Browser-back leaves the form usable |
 | Categories | Women, men, and kids category browsing | Invalid category route | Nested kids category | Not stateful; session checks are intentionally omitted |
@@ -134,9 +123,7 @@ The target is a public demo website, so network latency, third-party consent sur
 
 Retries are diagnostic support, not a way to hide weak tests. Retry-recovered scenarios are surfaced as flaky in the business report. If a test is repeatedly flaky, it should be reviewed for locator quality, timing assumptions, third-party noise, test data dependency, and whether it is proving a valuable risk.
 
-Retries also respect action safety. Login may be repeated after a confirmed transient failure because it is idempotent for this application. Signup, account creation, and payment submission are not repeated once the server has answered, whatever the answer, because their server-side outcome may be uncertain.
-
-Cross-browser action hardening distinguishes an uncommitted click from an uncertain server result. If an action emits no matching application request, or its request is never answered, the framework first checks whether the page already shows the action's outcome (order confirmation, account created, cart modal); only when that is not proven is the same UI action attempted once more. An answered non-idempotent POST is never repeated. Cart additions may repeat the same product and quantity after a confirmed 5xx response because the requested cart state is idempotent. ADR 0001 records why the unanswered case takes the retry path and the limit that remains.
+Retries also respect action safety: idempotent actions such as login may be repeated after a confirmed transient failure, while an answered signup, account creation or payment is never repeated. A click that produced no request, or whose request went unanswered, is retried once only after the page proves its outcome did not land. The exact rules, and the limit that remains, are in [ADR 0001](adr/0001-environment-resilience-boundary.md).
 
 Cleanup receives the generated user's credentials so an expired session can be restored before deletion. Browser-history scenarios assert portable application behavior: a restored form must be healthy and usable, while preservation of an unsaved draft is left to browser history policy.
 
@@ -207,7 +194,16 @@ The Playwright HTML report is the technical source of truth. The custom business
 
 The confidence trend compares **full-regression runs only** — those covering the complete browser-scenario count. Focused runs, such as a single-scenario rerun or a tagged subset, are still recorded in `business-report/history.json` but are excluded from the trend, and the dashboard states how many comparable runs the trend is built from. Without that filter a 1-scenario run would score identically to a complete run and inflate both the best-ever figure and the reliability streak. The trend rows are labelled as the latest and best *full-regression* run rather than as the current run, because the newest full regression may be older than the run being displayed elsewhere on the page.
 
-The reliability streak on the dashboard counts consecutive full-regression runs with **zero failed scenarios**. It is deliberately not labelled a "clean run" count, because Playwright reports a retry-recovered scenario as `flaky` rather than `failed`: such a run has zero failures and does advance the streak, but it is not a fully clean run. The dashboard states that distinction next to the number rather than only here, since a definition placed away from the claim it governs does not reach the reader of the claim. The current run's flaky count is shown separately on the same page, and every run now records that count in `business-report/history.json`. Rows written before the field existed are backfilled when the history is read: `summarizeRun` sorts each browser-scenario execution into exactly one of passed, flaky, failed or skipped, so a stored run's flaky count is the remainder of the other three and is recovered from recorded data rather than invented. A row whose counts predate that partition, or do not add up, keeps no flaky count at all rather than a zero it never proved. The streak itself still counts runs with zero failed scenarios; making it flaky-aware would change a published claim and is a separate decision, not a consequence of storing the number.
+The reliability streak on the dashboard counts consecutive full-regression runs with **zero failed scenarios**. It is deliberately not labelled a "clean run" count: Playwright reports a retry-recovered scenario as `flaky`, not `failed`, so such a run advances the streak without being fully clean. The dashboard states that distinction next to the number and shows the run's flaky count separately. Older history rows get a flaky count only when it can be derived from their recorded passed/failed/skipped totals - never an assumed zero. Making the streak itself flaky-aware would change a published claim and is a separate decision.
+
+### Reading run evidence
+
+A run is recorded as clean evidence only after its log is read; the workflow's green tick is not enough. The same rules apply to every citation in `AGENTS.md` and [the evidence log](evidence-log.md):
+
+- **Read the suite summary line, not the conclusion.** A run whose scenarios all recovered on retry is reported `flaky` and still exits 0. A clean run's line (`207 passed (42.4m)`) has no trailing `flaky`, `failed` or `skipped` clause, and the log contains no `retry #`. A run with any flaky result is not cited, even when the cause is classified as environment.
+- **Write coverage needs the step list.** A run that skipped the lifecycle step looks identical in its summary to one that ran it and passed. Only the job's step list, showing `Run account lifecycle suite` concluded `success`, distinguishes "ran and passed" from "never ran".
+- **The cleanup record must belong to the run.** The job summary prints cleanup totals only when the strict reader in `api-contract/src/cleanup-evidence.ts` accepts the record as this run's own. Otherwise it names the run the record belongs to.
+- **Different claims need different runs.** Write coverage was promoted only after three clean manual dispatches on separate days, which proved the suite is safe, and then one automatic run, which proved the wiring works.
 
 The target application is an externally owned public demo site. Run stability can vary with site availability, Cloudflare/bot-protection behavior, origin load, and regional timing. Failures should be classified from artifacts and timestamps before being treated as framework regressions; a retry-recovered run is reported as flaky, not fully clean. `npm run triage:failures` exists to make that classification from evidence rather than from assumption.
 
@@ -217,9 +213,9 @@ Cross-browser reporting is intentionally counted as browser-scenario executions:
 
 Parallel execution is allowed by config, but worker defaults stay conservative for the public demo site: 1 worker locally and CI workflows override heavy public-site gates to 1 worker. Retries default to 0 locally and 2 in CI unless `RETRIES` overrides the value. The small worker count matters more because the full suite exercises three browser engines against a site this repository does not control.
 
-Every CI workflow runs `npm run demo-site:preflight` before the suite, so an unreachable or bot-challenged demo site stops the run before a single test executes. A preflight stop is an environment outcome, not a suite result: the test step is skipped, so nothing failed and nothing was retried into passing. The preflight sends ordinary browser request headers, because it guards a suite that drives real browser engines and a headerless request is more likely to be challenged than the run it protects.
+Every CI workflow runs `npm run demo-site:preflight` before the suite, so an unreachable or bot-challenged demo site stops the run before a single test executes. A preflight stop is an environment outcome, not a suite result: the test step is skipped, so nothing failed and nothing was retried into passing. The preflight sends ordinary browser headers, since a headerless request is more likely to be challenged than the browsers it protects.
 
-When a bot challenge is detected the preflight makes one additional request from the same runner and records whether the challenge cleared, then still fails. Recovery from a challenge has so far only ever been observed after a rerun placed the job on a different runner with a different IP address, and retrying in place has never been measured. The probe records what an in-place retry would have found without changing the result, so the decision to add real retries can be made from evidence rather than assumption.
+On a bot challenge the preflight still fails, but first makes one more request from the same runner and records whether the challenge cleared. Recovery has so far only been seen after a rerun landed on a different runner IP; the probe measures whether an in-place retry would help, so that decision is made from evidence.
 
 Cross-platform compatibility uses a targeted matrix rather than a full three-OS suite on every push. Windows and macOS run `@smoke|@session` with one worker and one diagnostic retry on a weekly schedule or manual dispatch. Each E2E job records its OS, architecture, Node version, Playwright version, worker count, retry count, commit, and base URL so local and CI evidence can be compared accurately.
 

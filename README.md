@@ -4,10 +4,10 @@
 
 ## 30-Second Review
 
-- Start here: [live business dashboard](https://TugceAcir.github.io/automationexercise-playwright-portfolio/) -> [latest full-regression workflow](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/workflows/full-regression.yml) -> [test strategy](docs/test-strategy.md).
-- This project shows manual QA judgment supported by AI-assisted automation: I chose the business risks, directed the implementation, reviewed the generated code, and validated the evidence.
+- Start here: [live business dashboard](https://TugceAcir.github.io/automationexercise-playwright-portfolio/) -> [latest full-regression workflow](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/workflows/full-regression.yml) -> [test strategy](docs/test-strategy.md). For implementation quality, read the [environment-resilience ADR](docs/adr/0001-environment-resilience-boundary.md) and one page object such as `pages/CartPage.ts`.
+- This project shows manual QA judgment supported by AI-assisted automation: I chose the business risks, directed the implementation, reviewed the generated code, and validated the evidence against the live site ([how](docs/ai-testing-workflow.md)).
 - The suite reports public-demo-site instability instead of hiding it, so recruiters and QA leads can separate product/test risks from environment noise.
-- **Built in spare time.** The calendar span reflects when I was available, not how long the work took. Short evening and weekend sessions, not months of sustained effort.
+- **Built in spare time.** The calendar span reflects availability, not effort: short evening and weekend sessions.
 
 This repository is a UI test automation portfolio for [Automation Exercise](https://automationexercise.com/), with a separate API contract layer. It uses Playwright, TypeScript, page objects, generated test data, CI execution, technical reports, and a custom test dashboard that refreshes after every test run.
 
@@ -19,21 +19,17 @@ What this project deliberately does and does not cover, so the evidence is read 
 
 - **UI end-to-end first, with a separate API layer.** The browser-suite figures, the dashboard and its history describe the UI suite only. `api-contract/` is an isolated package with its own dependencies, reports and workflow; its scenarios are counted in their own table below and never mixed into UI totals. CI runs both of its suites only after a successful full regression, never alongside browser tests. The read suite sends read-only requests; the account-lifecycle suite follows it, or runs on demand, and works exclusively on throwaway accounts the package generates for itself: each one is recorded before it is created and proven deleted afterwards, and a deletion that cannot be proven fails the run instead of passing quietly.
 - **The target is a public demo site**, not a controlled environment. It has real downtime, bot challenges and rate limits, so the suite classifies environment risk rather than hiding it, and runs with conservative parallelism.
-- **Accessibility scans are automated checks, not a certification.** Five representative states are scanned against WCAG 2.1 A/AA rules; automated tooling catches a subset of real accessibility barriers and no automated scan substitutes for manual and assistive-technology testing.
+- **Accessibility checks cover WCAG 2.1 A/AA risks.** The suite combines axe scans with focused Search button contrast and checkout dialog keyboard checks. Manual and assistive-technology testing remains necessary.
 - **The dashboard is a confidence signal, not a release gate.** It reports what a run observed; deciding whether to ship is a human judgment with inputs this suite does not have.
-
-I built this as a manual tester using AI as an engineering assistant. I defined the test strategy, selected the business risks, reviewed generated code, validated behavior against the live site, and kept the evidence readable for both technical and non-technical reviewers.
 
 ## Why This Project Stands Out
 
-- The suite runs with conservative worker defaults because the target is a public demo site where aggressive parallelism can create noisy failures.
 - Page objects centralize established page behaviors, while shared helpers handle repeated cross-page flows. Some scenario-specific selectors remain in specs and are tracked for incremental consolidation.
 - Generated users avoid shared credentials and make account, cart, and checkout flows safe to rerun.
 - The strategy keeps meaningful UI failures visible instead of bypassing them with direct route fallbacks.
 - Playwright traces, screenshots, videos, a triage summary, and HTML reports support technical debugging.
 - A custom business report translates raw automation results into a confidence signal, feature risk, and scenario evidence.
 - API contract tests read the response body, not the HTTP status: this API answers `200` even when it refuses a request, so every check asserts `responseCode`, the exact message and a schema.
-- Documentation explains how AI was used as an accelerator while human review owns the risk judgment and final evidence.
 
 ## Tech Stack
 
@@ -58,7 +54,7 @@ npm run test:cross-platform   # focused @smoke|@session gate, 3 engines, ~15 min
 
 `npm ci` rather than `npm install`: it installs exactly the committed lockfile, which is what every CI workflow does, so a local run and a CI run agree.
 
-`npm test` runs the **complete** suite - 207 browser-scenario executions across three engines, roughly 35 minutes against a live public demo site this repository does not control. Start with the focused commands above; run the full suite when you actually need full evidence.
+`npm test` runs the **complete** suite headlessly in Chromium, Firefox and WebKit against the live public demo site (execution total in [Coverage](#coverage)). Start with the focused commands above when you only need to verify a specific flow. Regenerate the dashboard afterwards with `npm run business-report`, which writes `business-report/index.html`.
 
 Optional configuration. Copy `.env.example` to `.env`, or export the variables in your shell - a shell variable takes precedence over the file, which is how CI supplies them:
 
@@ -67,13 +63,7 @@ BASE_URL=https://automationexercise.com
 WORKERS=1
 ```
 
-`fullyParallel` is enabled in Playwright, but the configured worker count is intentionally conservative: local runs default to 1 worker, and CI sets `WORKERS=1` for live-site gates. This keeps the public demo site from creating noisy failures while still allowing controlled parallel execution.
-
-The default test command runs the full UI E2E suite in headless Chromium, Firefox, and WebKit. Regenerate the portfolio dashboard afterward with `npm run business-report`, which refreshes:
-
-```text
-business-report/index.html
-```
+`fullyParallel` is enabled, but workers default to 1 locally and in CI: aggressive parallelism against a public demo site creates noisy failures.
 
 ## Useful Commands
 
@@ -85,7 +75,7 @@ npm run test:webkit      # Run all tests in WebKit only
 npm run test:smoke       # Run smoke tests only
 npm run test:cross-platform # Run the focused smoke and session compatibility set
 npm run test:regression  # Run regression tests only
-npm run test:a11y        # Run informational WCAG 2.1 A/AA scans in Chromium
+npm run test:a11y        # Run informational WCAG 2.1 A/AA checks in Chromium
 npm run test:headed      # Debug in headed browser mode
 npm run test:ui          # Use Playwright UI mode
 npm run report           # Open Playwright technical HTML report
@@ -114,18 +104,18 @@ npm run coverage:check   # Verify the generated API counts in README and AGENTS
 ## Coverage
 
 <!-- coverage:start -->
-Last generated UI E2E suite snapshot: 69 scenarios. Cross-browser execution runs those scenarios across 3 browser projects for 207 browser-scenario executions.
+Last generated UI E2E suite snapshot: 71 scenarios. Cross-browser execution runs those scenarios across 3 browser projects for 213 browser-scenario executions.
 
 | Business Area | Tests |
 | --- | ---: |
-| Authentication | 9 |
+| Authentication | 10 |
 | Cart | 13 |
 | Categories | 4 |
 | Checkout | 12 |
 | Support | 6 |
 | Home Experience | 10 |
 | Navigation | 3 |
-| Product Discovery | 12 |
+| Product Discovery | 13 |
 <!-- coverage:end -->
 
 API contract layer, counted separately:
@@ -145,10 +135,6 @@ Last generated API contract snapshot: 17 scenarios in two non-browser suites - 1
 
 The suite intentionally keeps one strong version of each behavior. Low-value duplicates, such as repeated tab-close checks on stateless public pages, are removed so the suite stays easier to explain and maintain.
 
-## Reviewer Path
-
-If you have five minutes to review this portfolio, start with the GitHub Actions badge and latest workflow run, then open the live business dashboard. For implementation quality, read the test strategy, the environment-resilience ADR, and one page object such as `pages/CartPage.ts`. For failure handling, inspect `npm run triage:failures` output or the failed-run GitHub summary.
-
 ## Reporting
 
 After each run, Playwright creates two report layers:
@@ -156,7 +142,7 @@ After each run, Playwright creates two report layers:
 - `playwright-report/`: technical report with traces and failure evidence.
 - `business-report/index.html`: portfolio-facing dashboard for recruiters and QA leads.
 
-The business report includes a portfolio risk indicator, feature coverage, browser coverage, failed scenario risk, duration, attempts, WCAG 2.1 A/AA accessibility baseline results, and a trend built from full-regression runs only. Failures that match the public demo site's known signatures - queue-full pages, transient `500`/`503`/`520` responses, blank bodies, navigation timeouts - are reported as environment risk rather than hidden.
+The business report includes a portfolio risk indicator, feature coverage, browser coverage, failed scenario risk, duration, attempts, WCAG 2.1 A/AA accessibility baseline results, and a trend built from full-regression runs only. Failures that match the public demo site's known signatures - queue-full pages, transient `500`/`503`/`520` responses, blank bodies, navigation timeouts - are reported as environment risk rather than hidden. For a failed run, `npm run triage:failures` (also posted to the GitHub job summary) separates those from failures needing review.
 
 How the risk indicator is scored, and why focused runs are kept out of the trend, is in the [test strategy](docs/test-strategy.md#reporting-strategy).
 
@@ -183,15 +169,12 @@ Every live-site workflow shares one concurrency group, so pull-request, regressi
 
 The mechanics - retention, publishing conditions, branch protection - are in the [test strategy](docs/test-strategy.md#quality-gates) and [AGENTS.md](AGENTS.md#status).
 
-## AI-Assisted Testing
-
-See [docs/ai-testing-workflow.md](docs/ai-testing-workflow.md) for the workflow used to turn AI assistance into reviewed, maintainable automation instead of blind code generation.
-
 ## Extending And Debugging
 
 - [Agent handoff](AGENTS.md) - architecture rules, suite map, current status, and next priorities
 - [Test strategy](docs/test-strategy.md)
 - [Environment resilience ADR](docs/adr/0001-environment-resilience-boundary.md)
+- [Evidence log](docs/evidence-log.md) - milestone CI runs and why each was or was not cited
 - [AI-assisted testing workflow](docs/ai-testing-workflow.md)
 - [Contributing workflow](CONTRIBUTING.md)
 

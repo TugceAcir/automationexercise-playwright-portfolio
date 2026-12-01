@@ -47,13 +47,17 @@ test.describe('Product discovery', () => {
     await expect(page.getByRole('heading', { name: products.blueTop.name })).toBeVisible();
   });
 
-  test('@PROD004 @products @negative search with no matching product shows no product cards', async ({ page, productsPage }) => {
+  test('@PROD004 @products @negative shopper can recover from a search with no matches', async ({ page, productsPage }) => {
     await productsPage.open();
 
     await productsPage.searchFor('definitely-not-a-real-product');
 
     await expectSearchedProductsPage(page);
     await expectNoVisibleProductCards(page);
+
+    await productsPage.searchFor(products.blueTop.name);
+
+    await productsPage.expectSearchResultsFor(products.blueTop.name);
   });
 
   test('@PROD005 @products @negative invalid product detail route does not show a valid product identity', async ({ page }) => {
@@ -145,4 +149,11 @@ test.describe('Product discovery', () => {
     await productsPage.expectAllProductsLoaded();
   });
 
+  test('@PROD013 @products @regression shopper can submit a product search using Tab and Enter', async ({ productsPage }) => {
+    await productsPage.open();
+
+    await productsPage.searchFor(products.blueTop.name, 'keyboard');
+
+    await productsPage.expectSearchResultsFor(products.blueTop.name);
+  });
 });

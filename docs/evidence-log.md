@@ -1,0 +1,35 @@
+# Evidence Log
+
+Milestone CI runs, oldest first. The current citations live in [AGENTS.md](../AGENTS.md#status); how a run is read before it is recorded is in the [test strategy](test-strategy.md#reading-run-evidence).
+
+A row is added only when a run proves something new: a first, a fix holding, a promotion, or a run deliberately not cited. Routine clean runs between milestones are not listed. Every run log expires about 90 days after the run, so the quoted summary lines below are the surviving record. Before 2026-12-01 these runs were cited in full prose in `AGENTS.md`, and that original wording, including the routine runs, is preserved in git history (`git log -p -- AGENTS.md`).
+
+"Bare" means the suite summary line had no trailing `flaky`, `failed` or `skipped` clause and the log carried no `retry #`.
+
+## UI full regression
+
+| Date | Run | Commit | Result | Why it is recorded |
+| --- | --- | --- | --- | --- |
+| 2026-08-29 | [`33246339547`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/33246339547) | `fcb6a48` | 210/210 in 34.7m, bare | First fully clean milestone. Superseded: `@CONTACT006` was retired in #31, so the suite became 69 scenarios / 207 executions. Do not quote 210 as current. |
+| 2026-09-08 | [`34272034285`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/34272034285) | - | `@CART010` flaky on Firefox (earlier on WebKit) | Root cause: an unconfirmed asynchronous `add_to_cart`, fixed in #36. The carousel and recovery-step theories were measured and disproven ([worked example](ai-testing-workflow.md#worked-example-classify-before-fixing)). |
+| 2026-09-09 | [`34366572432`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/34366572432), [`34371515757`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/34371515757) | `2e9c4c1`, `a916b9f` | 207/207 bare, twice | First clean pair after the `@CART010` fix. |
+| 2026-09-10 | [`34518418681`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/34518418681) | `ad041ed` | `207 passed (36.4m)` bare | Last of five consecutive bare runs that day (from `4da3ad5` onwards), following the documentation and boundary work in #41 and #42. |
+| 2026-09-20 | [`35505640823`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35505640823) | `aef3ca3` | `207 passed (35.2m)` bare | Proved the account-lifecycle merge did not disturb the UI suite. |
+| 2026-09-20 | [`35519690519`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35519690519) | `801e17d` | `207 passed (43.5m)` bare; a11y `5 passed (58.1s)`; dashboard row `2026-09-20T16:13:51.947Z`, `confidenceScore 100`, every scenario at `attempts: 1` | Citation until 2026-11-05. The 8 extra minutes were demo-site load on a heavy traffic day, not instability. |
+| 2026-11-05 | [`42040693605`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/42040693605) | `23b2e49` | `207 passed (42.4m)` bare; a11y `5 passed (54.8s)` | Citation until 2026-11-12 (scheduled, so no dashboard row). |
+| 2026-11-08 | [`42502877183`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/42502877183) | `386376a` | `206 passed (43.8m)` + `1 flaky` | **Not cited.** `@HOME010`/WebKit hit a Cloudflare `Error code 520` and passed retry #1: environment. Both #77 scenarios passed in all three browsers. |
+| 2026-11-12 | [`43239256532`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/43239256532) | `545773b` | `207 passed (47.2m)` bare; a11y `5 passed (1.0m)` | Current citation. |
+| 2026-11-19 | [`44552824571`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/44552824571) | `f2c1257` | `197 passed`, `9 flaky`, `1 failed` (1.1h) | **Not cited.** `@AUTH004`/Firefox failed all three attempts; triage matched a known outage signature, with 6× HTTP 503 from the demo site. Environment. |
+
+## API contract
+
+| Date | Run | Commit | Result | Why it is recorded |
+| --- | --- | --- | --- | --- |
+| 2026-09-19 | [`35452355933`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35452355933) | `72e9e4d` | read `10 passed (3.8s)` bare | First automatic API run after a clean regression. The read suite went from 10 to 12 scenarios in #58 (`@API011`, `@API012`). |
+| 2026-09-19 | [`35470019631`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35470019631) | `86baeb5` | read `12 passed (3.1s)` bare | First CI run of the Part A runner and per-suite results path. |
+| 2026-09-20 | [`35522072185`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35522072185) | `801e17d` | read `12 passed (3.7s)` bare | Read/write split shown in CI: only the read job ran, and the manual lifecycle job did not. |
+| 2026-09-21 to 23 | [`35595552318`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35595552318), [`35704264137`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35704264137), [`35841379144`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35841379144) | - | lifecycle `4 passed` bare, three times; 12 accounts created, 12 proven deleted, 0 leftovers | Manual safety bar for write coverage: three dispatches on three separate days. |
+| 2026-09-24 | [`35983468670`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/35983468670) | `dceb30b` | read `12 passed (3.5s)`, lifecycle `4 passed (4.1s)`, both bare; cleanup `Run 94f4618b-0750-4f9a-9d68-cec7fe445f44: 4 account(s) attempted, 4 deletion(s) proven, 0 leftover(s)` | **First automatic write run: the promotion.** The step list shows step 14 `Run account lifecycle suite` concluded `success`. The manual runs proved the suite is safe; this run proved the promotion wiring works. |
+| 2026-11-05 | [`42047903200`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/42047903200) | `23b2e49` | read `12 passed (12.6s)`, lifecycle `4 passed (13.7s)`, both bare; cleanup run `a4ce05fb-9f15-4a86-8237-f5421a7232e8`, 4/4 proven, 0 leftovers | Citation until 2026-11-12. |
+| 2026-11-12 | [`43248120187`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/43248120187) | `545773b` | read `13 passed (4.5s)`, lifecycle `4 passed (5.2s)`, both bare; cleanup run `0a62b61c-fef9-4134-b155-3d9e766f6a5a`, 4/4 proven, 0 leftovers | Current citation, and the first bare CI evidence for `@API013`. |
+| 2026-11-26 | [`45865648070`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/45865648070) | `f2c1257` | failed at `Preflight the public API` | **Not cited.** `brandsList` served a bot-challenge page. No suite ran and the lifecycle step was skipped, so no account was created. Environment. |
