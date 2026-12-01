@@ -17,6 +17,10 @@ export class LoginPage extends BasePage {
     await expect(this.page.getByRole('heading', { name: 'Login to your account' })).toBeVisible();
   }
 
+  async expectLoggedOut(): Promise<void> {
+    await expect(this.page.getByRole('link', { name: /Signup \/ Login/i })).toBeVisible();
+  }
+
   async expectSignupForm(): Promise<void> {
     await expect(this.page.getByRole('heading', { name: 'New User Signup!' })).toBeVisible();
   }
@@ -111,11 +115,6 @@ export class LoginPage extends BasePage {
     await this.page.locator('#mobile_number').fill(user.mobileNumber);
   }
 
-  async login(email: string, password: string): Promise<void> {
-    await this.fillLoginCredentials(email, password);
-    await this.page.getByRole('button', { name: 'Login' }).click();
-  }
-
   // Establishes whether the customer's account exists by using its own credentials, and
   // leaves the session logged in when it does. A rejected login is the only proof of
   // absence the demo site offers: /delete_account shows "Account Deleted!" to logged-out
@@ -131,7 +130,7 @@ export class LoginPage extends BasePage {
     }
 
     await this.expectLoginForm();
-    await this.login(user.email, user.password);
+    await this.submitLogin(user.email, user.password);
 
     // Each branch settles on its own, so the loser never becomes an unhandled rejection.
     return Promise.race([
@@ -168,14 +167,29 @@ export class LoginPage extends BasePage {
     });
   }
 
-  private async fillLoginCredentials(email: string, password: string): Promise<void> {
+  private async submitLogin(email: string, password: string): Promise<void> {
     await this.page.locator('[data-qa="login-email"]').fill(email);
     await this.page.locator('[data-qa="login-password"]').fill(password);
+    await this.page.getByRole('button', { name: 'Login' }).click();
   }
 
-  async expectInvalidLoginMessage(): Promise<void> {
-    await this.waitForLoginDomContentLoadedIfNavigating();
-    await expect(this.page.getByText('Your email or password is incorrect!')).toBeVisible();
+  async loginExpectingRejection(email: string, password: string): Promise<void> {
+    await actAndExpectHealthyNavigation(this.page, {
+      act: async () => {
+        // The login POST can replace /login at the same URL after the click returns.
+        await Promise.all([
+          this.page.waitForEvent('framenavigated', (frame) => frame === this.page.mainFrame()),
+          this.submitLogin(email, password)
+        ]);
+        await this.page.waitForLoadState('domcontentloaded');
+      },
+      expectReady: async () => {
+        await expect(this.page.getByText('Your email or password is incorrect!')).toBeVisible();
+      },
+      recover: async () => {
+        await gotoDemoPage(this.page, '/login');
+      }
+    });
   }
 
   async expectExistingEmailMessage(): Promise<void> {

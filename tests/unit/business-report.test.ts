@@ -5,6 +5,7 @@ import { gherkinForScenario } from '../../scripts/business-report/gherkin-templa
 import { cleanTitle, extractTags, featureFromFile, isScenarioIdTag, scenarioIdForScenario, type RunSummary, type ScenarioResult } from '../../scripts/business-report/report-model';
 import { enrichScenarios } from '../../scripts/business-report/scenario-enrichment';
 import { calculateConfidenceScore, deriveFlakyCount, resolveRunScope, scenarioStatusGroup, summarizeRun } from '../../scripts/business-report/scoring';
+import { countE2eCoverage } from '../../scripts/coverage-counts';
 
 // These tests guard the logic that builds the business report so the dashboard
 // stays accurate. They run before the report is generated (see the
@@ -234,8 +235,9 @@ function buildRun(overrides: Partial<RunSummary> = {}): RunSummary {
 }
 
 test('resolveRunScope classifies a complete run as full-regression and a focused run as partial', () => {
-  assert.equal(resolveRunScope(210), 'full-regression');
-  assert.equal(resolveRunScope(1), 'partial');
+  const fullCount = countE2eCoverage().browserScenarioExecutions;
+  assert.equal(resolveRunScope(fullCount), 'full-regression');
+  assert.equal(resolveRunScope(fullCount - 1), 'partial');
 });
 
 test('summarizeTrend ignores partial runs when scoring current and best', () => {
@@ -302,7 +304,8 @@ test('deriveFlakyCount refuses rows whose counts it cannot vouch for', () => {
 });
 
 test('legacy history entries without a scope are classified from their recorded total', () => {
-  const legacyFull = { ...buildRun({ id: 'legacy-full', total: 210 }), scope: undefined };
+  const fullCount = countE2eCoverage().browserScenarioExecutions;
+  const legacyFull = { ...buildRun({ id: 'legacy-full', total: fullCount }), scope: undefined };
   const legacyPartial = { ...buildRun({ id: 'legacy-partial', total: 1 }), scope: undefined };
 
   assert.equal(resolveRunScope(legacyFull.total), 'full-regression');

@@ -24,17 +24,18 @@ test.describe('Authentication and account lifecycle', () => {
     await homePage.navigateToSignupLogin();
     await loginPage.expectLoginForm();
 
-    await loginPage.login('not-a-real-user@example.com', 'wrong-password');
-
-    await loginPage.expectInvalidLoginMessage();
+    await loginPage.loginExpectingRejection('not-a-real-user@example.com', 'wrong-password');
   });
 
-  test('@AUTH003 @auth @regression registered customer can log out and log back in', async ({ page }) => {
+  test('@AUTH003 @auth @regression @session logout survives a refresh and the customer can log back in', async ({ page, loginPage }) => {
     const user = createTestUser('login');
 
     try {
       await registerCustomer(page, user);
       await logOut(page);
+
+      await reloadDemoPage(page);
+      await loginPage.expectLoggedOut();
 
       await logInExistingCustomer(page, user);
     } finally {
@@ -129,4 +130,18 @@ test.describe('Authentication and account lifecycle', () => {
     }
   });
 
+  test('@AUTH010 @auth @negative login rejects an incorrect password containing punctuation', async ({ page, loginPage }) => {
+    const user = createTestUser('rejected-login');
+
+    try {
+      await registerCustomer(page, user);
+      await logOut(page);
+
+      await loginPage.loginExpectingRejection(user.email, "Wrong password! It's only a test.");
+
+      await loginPage.expectLoggedOut();
+    } finally {
+      await deleteAccountIfPresent(page, user);
+    }
+  });
 });

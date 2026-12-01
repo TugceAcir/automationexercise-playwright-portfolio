@@ -44,8 +44,9 @@ const gherkinTemplates: Record<string, string[]> = {
   ],
   AUTH003: [
     'Given a registered customer is logged in',
-    'When the customer logs out and logs in again',
-    'Then the same customer session is restored'
+    'When the customer logs out and refreshes the page',
+    'Then the customer remains logged out',
+    'And the customer can log in again'
   ],
   AUTH004: [
     'Given an email address already belongs to a customer',
@@ -76,6 +77,11 @@ const gherkinTemplates: Record<string, string[]> = {
     'Given a customer is logged in and navigates away',
     'When the browser back button returns to the prior page',
     'Then the logged-in identity remains visible'
+  ],
+  AUTH010: [
+    'Given a registered customer is logged out',
+    'When the customer submits their email and an incorrect password containing punctuation',
+    'Then a clear authentication error is shown and the visitor remains logged out'
   ],
   CART001: [
     'Given a shopper opens the product catalogue',
@@ -160,7 +166,8 @@ const gherkinTemplates: Record<string, string[]> = {
   PROD004: [
     'Given a shopper searches the product catalogue',
     'When no products match the search term',
-    'Then no product cards are shown'
+    'Then no product cards are shown',
+    'And a follow-up search for a known product shows the matching card'
   ],
   PROD005: [
     'Given a visitor opens an invalid product details route',
@@ -201,6 +208,11 @@ const gherkinTemplates: Record<string, string[]> = {
     'Given a visitor opens a product detail from products',
     'When browser back returns to the catalogue',
     'Then the products page remains usable'
+  ],
+  PROD013: [
+    'Given a shopper opens the products catalogue',
+    'When the shopper types a product name and activates Search with Tab and Enter',
+    'Then matching product results are displayed'
   ],
   CONTACT001: [
     'Given a visitor opens the contact form',
@@ -326,7 +338,8 @@ const gherkinTemplates: Record<string, string[]> = {
   CHECKOUT002: [
     'Given a registered shopper has multiple products in the cart',
     'When the shopper reviews checkout before payment',
-    'Then both products remain visible for order review'
+    'Then both products and their line totals are visible',
+    'And the order total equals the sum of the line totals'
   ],
   CHECKOUT003: [
     'Given a guest shopper has a product in the cart',
