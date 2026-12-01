@@ -34,6 +34,8 @@ For code or test changes, run:
 npm run typecheck
 npm run lint
 npm run test:unit
+npm run coverage:check     # after adding or removing a scenario, run coverage:counts first
+npm run test:a11y
 npm run test:cross-platform
 npm run business-report
 ```

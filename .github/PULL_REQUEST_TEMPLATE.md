@@ -11,6 +11,8 @@
 - [ ] `npm run typecheck`
 - [ ] `npm run lint`
 - [ ] `npm run test:unit`
+- [ ] `npm run coverage:check`
+- [ ] `npm run test:a11y`
 - [ ] Focused Playwright suite:
 - [ ] Full `npx playwright test` when shared framework code changed
 - [ ] `npm run business-report`
