@@ -7,7 +7,9 @@ version: 2
 # not control - traffic and queue contention for updates nobody is there to
 # review. The committed lockfiles and `npm ci` keep every run reproducible in
 # the meantime, and Dependabot alerts stay enabled, so a real advisory is still
-# reported.
+# reported. Alerts are triaged by hand: confirm the fix with `npm audit` in both
+# the root and `api-contract/` (it can report more than the alert list does), then
+# patch them in one deliberate pull request (first done 2026-12-01).
 # To resume: delete the three `open-pull-requests-limit` lines. The schedules,
 # groups and the TypeScript-major hold are kept intact for that reason.
 updates:
