@@ -51,7 +51,7 @@ test('accessibility panel renders taxonomy, known findings, regressions, and res
   assert.match(html, /button-name, color-contrast/);
   assert.match(html, /label/);
   assert.match(html, /link-name/);
-  assert.match(html, /do not establish complete WCAG conformance|does not establish complete WCAG conformance/);
+  assert.match(html, /Complete WCAG evaluation also requires manual/);
 });
 
 test('accessibility report handles missing and malformed summaries without throwing', () => {

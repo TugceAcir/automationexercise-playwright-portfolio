@@ -29,17 +29,17 @@ export function renderAccessibilityPanel(summary: AccessibilitySummary | undefin
 
   const headline = summary.regressionStates > 0
     ? `${summary.regressionStates} state${summary.regressionStates === 1 ? '' : 's'} with new regressions`
-    : `${summary.passedStates}/${summary.totalStates} states scanned — 0 new regressions`;
+    : `${summary.passedStates}/${summary.totalStates} states checked — 0 new regressions`;
   const rows = summary.states.map(renderStateRow).join('\n');
 
   return `<div class="panel" aria-label="Accessibility results">
       <h2>Accessibility — ${escapeHtml(summary.standard)}</h2>
       <div class="a11y-summary"><strong>${escapeHtml(headline)}</strong><span>${escapeHtml(summary.browser)} | ${escapeHtml(summary.engine)} | Revision ${escapeHtml(shortRevision(summary.sourceRevision))} | ${escapeHtml(new Date(summary.generatedAt).toLocaleString())}</span></div>
-      <div class="a11y-table" role="table" aria-label="Accessibility scan states">
-        <div class="a11y-row a11y-header" role="row"><span>Case</span><span>Page state</span><span>Status</span><span>Known rule IDs</span><span>New</span><span>Resolved</span></div>
+      <div class="a11y-table" role="table" aria-label="Accessibility states">
+        <div class="a11y-row a11y-header" role="row"><span>Case</span><span>Page state</span><span>Status</span><span>Known findings</span><span>New</span><span>Resolved</span></div>
         ${rows}
       </div>
-      <div class="subtle a11y-note"><strong>Interpretation:</strong> Known rule IDs are documented findings on the externally owned target site, not zero violations. Automated axe testing does not establish complete WCAG conformance; manual keyboard, focus, screen-reader, and content review remain necessary.</div>
+      <div class="subtle a11y-note"><strong>Interpretation</strong> Known findings document existing issues on the demo site. Complete WCAG evaluation also requires manual keyboard, focus, screen-reader, and content review.</div>
     </div>`;
 }
 
@@ -49,7 +49,7 @@ export function accessibilityExecutiveSummary(summary: AccessibilitySummary | un
   return [
     `Accessibility scope: ${summary.standard} (${summary.browser}, ${summary.engine})`,
     `Accessibility states: ${summary.passedStates}/${summary.totalStates} passed baseline; ${summary.regressionStates} with new regressions; ${summary.unavailableStates} unavailable`,
-    'Accessibility note: automated axe results do not establish complete WCAG conformance'
+    'Accessibility note: complete WCAG evaluation also requires manual review'
   ];
 }
 
