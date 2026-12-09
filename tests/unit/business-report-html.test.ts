@@ -74,9 +74,11 @@ test('renderBusinessReportHtml renders both tabs, clean signal, and valid embedd
   assert.match(html, /id="business-tab"[^>]+aria-selected="true"/);
   assert.match(html, /id="technical-tab"[^>]+aria-selected="false"/);
   assert.match(html, /data-tone="clean"/);
-  assert.match(html, /Clean run observed/);
-  assert.match(html, /100<small>%<\/small>/);
-  assert.match(html, /Up 12 points from the previous full run/);
+  assert.match(html, /<div class="signal-label"><span aria-hidden="true"><\/span>Healthy<\/div>/);
+  assert.match(html, /<dt>Product pass rate<\/dt><dd>100<small>%<\/small>/);
+  assert.match(html, /<dt>Verified coverage<\/dt><dd>100<small>%<\/small>/);
+  assert.match(html, /Same as the previous full run/);
+  assert.doesNotMatch(html, /\/100|Run confidence|Confidence score/);
   assert.match(html, /All 1 checks passed, with 0 new findings\./);
   assert.match(html, /No exceptions in this run/);
   assert.match(html, /role="table" aria-label="Accessibility states" tabindex="0"/);
@@ -126,8 +128,9 @@ test('renderBusinessReportHtml distinguishes environment failures from failures 
   const history = [buildRun({ confidenceScore: 100 }), envOnlySummary];
   const envHtml = renderBusinessReportHtml(envOnlySummary, history, scenarios, undefined, summarizeTrend(history));
 
-  assert.match(envHtml, /data-tone="warning"/);
-  assert.match(envHtml, /Review environment risk/);
+  // 1 of 3 executions was an outage, so only 66.7% reached a verdict: too little to vouch for.
+  assert.match(envHtml, /data-tone="danger"/);
+  assert.match(envHtml, /Only 66\.7% of executions reached a verdict\./);
   assert.match(envHtml, /1 environment failure · 0 other failures/);
   assert.match(envHtml, /Results unavailable/);
 
@@ -157,19 +160,49 @@ test('renderBusinessReportHtml distinguishes environment failures from failures 
   const reviewHtml = renderBusinessReportHtml(reviewSummary, [reviewSummary], reviewScenarios, undefined, summarizeTrend([reviewSummary]));
 
   assert.match(reviewHtml, /data-tone="danger"/);
-  assert.match(reviewHtml, /Failures need review/);
+  assert.match(reviewHtml, />At risk<\/div>/);
   assert.match(reviewHtml, /Focused UI run/);
   assert.match(reviewHtml, /1 environment failure · 1 other failure/);
 });
 
-test('renderBusinessReportHtml scales the confidence chart to 0 when historical scores dip below 50', () => {
+test('the trend chart stacks each full run\'s exceptions and auto-scales its axis', () => {
   const { scenarios } = enrichScenarios([buildScenario()]);
-  const lowRun = buildRun({ id: 'low', generatedAt: '2026-11-01T00:00:00.000Z', confidenceScore: 35 });
-  const highRun = buildRun({ id: 'high', generatedAt: '2026-12-01T00:00:00.000Z', confidenceScore: 100 });
-  const html = renderBusinessReportHtml(highRun, [lowRun, highRun], scenarios, undefined, summarizeTrend([lowRun, highRun]));
+  const outageRun = buildRun({ id: 'outages', generatedAt: '2026-12-08T00:00:00.000Z', passed: 208, failed: 5, environmentFailed: 4 });
+  const cleanRun = buildRun({ id: 'clean', generatedAt: '2026-12-09T00:00:00.000Z' });
+  const html = renderBusinessReportHtml(cleanRun, [outageRun, cleanRun], scenarios, undefined, summarizeTrend([outageRun, cleanRun]));
 
-  assert.match(html, />100<\/span><span class="chart-label" aria-hidden="true" style="top:58\.5px">50<\/span><span class="chart-label" aria-hidden="true" style="top:104\.0px">0<\/span>/);
-  assert.match(html, /2026-11-01: 35; 2026-12-01: 100/);
+  assert.match(html, /style="top:13\.0px">6<\/span><span class="chart-label" aria-hidden="true" style="top:58\.5px">3<\/span>/);
+  assert.match(html, /2026-12-08: Needs attention, 5 exceptions; 2026-12-09: Healthy, 0 exceptions/);
+  assert.match(html, /<title>2026-12-08 · Needs attention · 1 needs review, 4 demo-site outage<\/title><rect class="exception-review"/);
+  assert.match(html, /<g data-health="healthy"><title>2026-12-09 · Healthy · no exceptions<\/title><rect class="exception-clean"/);
+  assert.match(html, /Healthy runs <strong>1 of 2<\/strong>/);
+});
+
+test('the run status follows the rules: review failures need attention, outages alone are a watch item', () => {
+  const passing = Array.from({ length: 19 }, (_, index) => buildScenario({ tags: [`@CART${String(index + 1).padStart(3, '0')}`] }));
+  const render = (extra: ScenarioResult) => {
+    const raw = [...passing, extra];
+    const { scenarios } = enrichScenarios(raw);
+    const summary: RunSummary = { ...summarizeRun({ stats: { duration: 1000 } }, raw, '2026-12-09T08:00:00.000Z'), scope: 'full-regression' };
+    return renderBusinessReportHtml(summary, [summary], scenarios, undefined, summarizeTrend([summary]));
+  };
+
+  const review = render(buildScenario({ feature: 'Authentication', file: 'tests/e2e/auth.spec.ts', tags: ['@AUTH002'], status: 'failed', error: 'AssertionError', causeGroup: 'other' }));
+  assert.match(review, /data-tone="danger"/);
+  assert.match(review, />Needs attention<\/div>/);
+  assert.match(review, /1 execution failed in Authentication and needs triage\./);
+  assert.match(review, /<dt>Product pass rate<\/dt><dd>95<small>%<\/small><span>19 of 20 verdicts/);
+
+  const smoke = render(buildScenario({ tags: ['@CART020', '@smoke'], status: 'failed', error: 'AssertionError', causeGroup: 'other' }));
+  assert.match(smoke, />At risk<\/div>/);
+  assert.match(smoke, /1 of them is a core smoke journey\./);
+
+  const outage = render(buildScenario({ tags: ['@CART020'], status: 'failed', error: '503 Service Unavailable', causeGroup: 'environment' }));
+  assert.match(outage, /data-tone="caution"/);
+  assert.match(outage, />Watch<\/div>/);
+  assert.match(outage, /lower verified coverage, not the product pass rate/);
+  assert.match(outage, /<dt>Product pass rate<\/dt><dd>100<small>%<\/small><span>19 of 19 verdicts/);
+  assert.match(outage, /<dt>Verified coverage<\/dt><dd>95<small>%<\/small><span>19 of 20 reached a verdict/);
 });
 
 test('summarizeBusinessAreas gives each area one plain status, worst first', () => {
@@ -213,7 +246,10 @@ test('business trend interpretation is plain language and the scoring method mov
   assert.doesNotMatch(business, /<strong>(Basis|Interpretation|Formula):<\/strong>/);
 
   assert.match(technical, /id="scoring-method"/);
-  assert.match(technical, /<strong>Formula:<\/strong> first-attempt pass rate \(a check that passed only on retry does not count as passed\) minus 12 points per failure needing review, 4 per environment-classified failure, and 4 per skipped scenario/);
+  assert.match(technical, /How the run status is decided/);
+  assert.match(technical, /<strong>Status:<\/strong> the first rule that matches wins\. <em>At risk<\/em>: a <code>@smoke<\/code> scenario failed for a reason other than the demo site, or under 90% of executions reached a verdict\./);
+  assert.match(technical, /<strong>Ratios:<\/strong>[^<]*<em>verdict<\/em>/);
+  assert.doesNotMatch(technical, /<strong>Formula:<\/strong>|points per failure/);
   assert.match(technical, /<strong>Basis:<\/strong> trend compares 2 full-regression runs only/);
 });
 

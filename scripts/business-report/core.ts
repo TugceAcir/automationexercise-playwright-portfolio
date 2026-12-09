@@ -4,6 +4,7 @@ import type { PlaywrightJsonReport, PlaywrightSuite } from '../types/playwright-
 import { HISTORY_LIMIT } from './history-recovery';
 import { cleanTitle, extractTags, featureFromFile, normalizeFilePath, type RunSummary, type ScenarioResult } from './report-model';
 import { buildGherkinCsv, enrichScenarios } from './scenario-enrichment';
+import { assessRunHealth } from './run-health';
 import { deriveFlakyCount, resolveRunScope, summarizeRun } from './scoring';
 import { readAccessibilitySummary } from './accessibility';
 import { renderBusinessReportHtml, type TrendSummary } from './render-html';
@@ -177,12 +178,11 @@ function readLatestSavedRun(): RunSummary | undefined {
 }
 
 // Trend only across full-regression runs. Comparing a focused local run against a
-// complete one would inflate the best score and the clean streak, which is the one
+// complete one would inflate the healthy count and the clean streak, which is the one
 // place this dashboard could overstate its own evidence.
 export function summarizeTrend(history: RunSummary[]): TrendSummary {
   const comparable = history.filter((run) => run.scope === 'full-regression');
-  const scores = comparable.map((run) => run.confidenceScore);
-  const current = scores.at(-1) ?? 0;
+  const statuses = comparable.map((run) => assessRunHealth(run).status);
 
   let cleanStreak = 0;
   for (let index = comparable.length - 1; index >= 0; index -= 1) {
@@ -194,10 +194,9 @@ export function summarizeTrend(history: RunSummary[]): TrendSummary {
   }
 
   return {
-    current,
-    best: scores.length ? Math.max(...scores) : current,
-    previous: scores.length > 1 ? scores.at(-2) : undefined,
-    runs: comparable.length,
+    current: statuses.at(-1),
+    previous: statuses.length > 1 ? statuses.at(-2) : undefined,
+    healthyRuns: statuses.filter((status) => status === 'healthy').length,
     cleanStreak,
     comparableRuns: comparable.length
   };

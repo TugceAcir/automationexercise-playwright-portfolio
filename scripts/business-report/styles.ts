@@ -152,9 +152,23 @@ export const REPORT_STYLES = `
     .panel-heading :is(h2,h3) { font-size: var(--type-panel); letter-spacing: -.025em; line-height: 1.25; }
     .legend-key { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; color: var(--muted); font-size: var(--type-small); }
     .legend-key i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
-    .confidence-figure { display: block; width: 100%; height: 115px; overflow: visible; }
-    .confidence-figure polygon { fill: #efe7ff; }
-    .confidence-figure :is(polyline,path) { stroke: #6743be; }
+    .exception-figure { display: block; width: 100%; height: 115px; overflow: visible; }
+    .exception-review { fill: var(--failed); }
+    .exception-environment { fill: #c46a3a; }
+    .exception-flaky { fill: #cb9425; }
+    .exception-skipped { fill: var(--skipped); }
+    .exception-legend i.exception-review { background: var(--failed); }
+    .exception-legend i.exception-environment { background: #c46a3a; }
+    .exception-legend i.exception-flaky { background: #cb9425; }
+    .exception-legend i.exception-skipped { background: var(--skipped); }
+    .exception-clean { fill: var(--passed); }
+    .exception-legend { flex-wrap: wrap; justify-content: flex-end; gap: 4px 12px; white-space: normal; }
+    .exception-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+    .exception-legend i { border-radius: 2px; }
+    .metrics dd.status-value { font-size: calc(var(--type-metric) * .72); letter-spacing: -.035em; line-height: 1.2; }
+    .metrics [data-health="healthy"] .status-value { color: #136851; }
+    .metrics [data-health="watch"] .status-value { color: #805609; }
+    .metrics :is([data-health="attention"], [data-health="at-risk"]) .status-value { color: #962f1e; }
     .chart-axis { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: var(--type-small); margin: 2px 0 10px 30px; }
     .chart-label { position: absolute; left: 0; font-size: var(--type-small); color: var(--muted); transform: translateY(-50%); }
     .chart-plot { position: relative; padding-left: 30px; }

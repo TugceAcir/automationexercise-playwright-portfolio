@@ -33,7 +33,12 @@ export type RunSummary = {
   // number exactly from counts already stored. A row it cannot vouch for keeps no flaky
   // count at all: "not recorded" and "none" are different claims and must not render alike.
   flaky?: number;
+  // Failed `@smoke` scenarios not classified as environment. Optional because rows
+  // written before it was recorded cannot know it: absent means unknown, never zero.
+  smokeReviewFailed?: number;
   durationMs: number;
+  // The retired 0-100 score. Still written so history stays readable by older report
+  // code and a rollback; the report itself now shows the run status from `run-health.ts`.
   confidenceScore: number;
   // Optional because history recorded before this field existed has no scope;
   // `readHistory()` backfills those entries from `total`.

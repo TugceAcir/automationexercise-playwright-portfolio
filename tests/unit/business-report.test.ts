@@ -240,14 +240,14 @@ test('resolveRunScope classifies a complete run as full-regression and a focused
   assert.equal(resolveRunScope(fullCount - 1), 'partial');
 });
 
-test('summarizeTrend ignores partial runs when scoring current and best', () => {
+test('summarizeTrend ignores partial runs when judging current status and healthy runs', () => {
   const trend = summarizeTrend([
-    buildRun({ id: 'full', confidenceScore: 60 }),
-    buildRun({ id: 'partial', total: 100, confidenceScore: 100, scope: 'partial' })
+    buildRun({ id: 'full', passed: 209, failed: 1 }),
+    buildRun({ id: 'partial', total: 100, passed: 100, scope: 'partial' })
   ]);
 
-  assert.equal(trend.current, 60);
-  assert.equal(trend.best, 60);
+  assert.equal(trend.current, 'attention');
+  assert.equal(trend.healthyRuns, 0);
 });
 
 test('summarizeTrend reports zero comparable runs when history holds only partial runs', () => {
@@ -314,10 +314,12 @@ test('legacy history entries without a scope are classified from their recorded 
 
 test('trend.current reports the latest full regression even when the newest run is partial', () => {
   const trend = summarizeTrend([
-    buildRun({ id: 'full', confidenceScore: 88 }),
-    buildRun({ id: 'partial', total: 75, confidenceScore: 100, scope: 'partial' })
+    buildRun({ id: 'older', passed: 210, flaky: 0 }),
+    buildRun({ id: 'full', passed: 208, flaky: 2 }),
+    buildRun({ id: 'partial', total: 75, passed: 75, scope: 'partial' })
   ]);
 
-  assert.equal(trend.current, 88);
-  assert.equal(trend.comparableRuns, 1);
+  assert.equal(trend.current, 'watch');
+  assert.equal(trend.previous, 'healthy');
+  assert.equal(trend.comparableRuns, 2);
 });
