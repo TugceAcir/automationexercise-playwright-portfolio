@@ -80,7 +80,7 @@ The suite reuses normal UI setup for stateful pages and blocks known advertising
 
 Accessibility checks use stable `@A11Y` case IDs. `@accessibility` identifies the coverage area, `@wcag21aa` declares WCAG 2.1 Level A/AA scope, and `@regression` describes fingerprint regression detection.
 
-The accessibility reporter writes a machine-readable summary for the business dashboard. That panel remains separate from functional pass rate, business-area results, confidence scoring, and the coverage totals. Known baseline rule IDs are displayed honestly as existing findings rather than being presented as zero violations.
+The accessibility reporter writes a machine-readable summary for the business dashboard. That panel remains separate from functional pass rate, business-area results, the run status, and the coverage totals. Known baseline rule IDs are displayed honestly as existing findings rather than being presented as zero violations.
 
 Because the scans are a separate suite, they must run before the business report is generated or the summary does not exist yet. Both CI workflows therefore run `npm run test:a11y` ahead of the functional suite, and both treat it as informational: a baseline regression on the externally owned demo site is recorded in the panel but does not fail the workflow or block dashboard publishing. When the scans have not run, the panel states that results are unavailable rather than implying a clean baseline — so a locally generated report shows an empty panel unless `npm run test:a11y` ran first.
 
@@ -190,9 +190,22 @@ Every new or changed test should answer these questions:
 
 ## Reporting Strategy
 
-The Playwright HTML report is the technical source of truth. The custom report separates a stakeholder-facing **Business Report** (risk signal, key metrics, full-regression trend with a plain-language interpretation, execution outcomes, a per-area status for each customer journey, review queue, and accessibility baseline) from a **Technical Report** (the confidence-score method, business-area and browser breakdowns, slowest tests, WCAG 2.1 A/AA table, filterable scenario evidence with Gherkin/CSV/PDF exports, and optional local suite launching) inside a single self-contained HTML artifact refreshed after every run.
+The Playwright HTML report is the technical source of truth. The custom report separates a stakeholder-facing **Business Report** (risk signal, key metrics, full-regression trend with a plain-language interpretation, execution outcomes, a per-area status for each customer journey, review queue, and accessibility baseline) from a **Technical Report** (how the run status is decided, business-area and browser breakdowns, slowest tests, WCAG 2.1 A/AA table, filterable scenario evidence with Gherkin/CSV/PDF exports, and optional local suite launching) inside a single self-contained HTML artifact refreshed after every run.
 
-The confidence trend compares **full-regression runs only** — those covering the complete browser-scenario count. Focused runs, such as a single-scenario rerun or a tagged subset, are still recorded in `business-report/history.json` but are excluded from the trend, and the dashboard states how many comparable runs the trend is built from. Without that filter a 1-scenario run would score identically to a complete run and inflate both the best-ever figure and the reliability streak. The trend rows are labelled as the latest and best *full-regression* run rather than as the current run, because the newest full regression may be older than the run being displayed elsewhere on the page.
+Each run gets one **status** instead of a score. The first rule that matches wins:
+
+| Status | Rule |
+| --- | --- |
+| At risk | A `@smoke` scenario failed for a reason other than the demo site, or under 90% of executions reached a verdict |
+| Needs attention | Any failure needing review |
+| Watch | Any demo-site outage, skip, or retry-recovered pass |
+| Healthy | None of the above |
+
+Three ratios sit beside it, all over executions that reached a *verdict* (everything except demo-site outages and skips): **product pass rate** (passed first time or on retry / verdicts), **verified coverage** (verdicts / all executions) and **flake rate** (passed only on retry / verdicts). A ratio with no verdicts reads N/A, never 0% or 100%. The status is a triage signal, not a release guarantee.
+
+This replaced a 0-100 confidence score - first-attempt pass rate minus 12 points per failure needing review and 4 per outage or skip - for three reasons: fixed penalties did not scale with suite size, a failure was counted twice (in the rate and as a penalty), and a demo-site outage lowered what read as a quality score. The status is computed from counts every history row already records, so all recorded runs are judged by the same rules and nothing in `history.json` was migrated. The old score is still written to each row so older report code can read the file. Smoke failures are recorded from that change on (`smokeReviewFailed`); older rows leave it absent, which reads as unknown, never as zero.
+
+The trend compares **full-regression runs only** — those covering the complete browser-scenario count. Focused runs, such as a single-scenario rerun or a tagged subset, are still recorded in `business-report/history.json` but are excluded from the trend, and the dashboard states how many comparable runs the trend is built from. Without that filter a 1-scenario run would sit beside a complete run and inflate both the healthy-run count and the reliability streak. The chart draws one bar per full run, stacking what kept it from being clean (failures needing review, demo-site outages, retry-recovered passes, skips): pass rates on this suite sit between 97% and 100%, so a rate line would be flat while the exception counts show what actually changed.
 
 The reliability streak on the dashboard counts consecutive full-regression runs with **zero failed scenarios**. It is deliberately not labelled a "clean run" count: Playwright reports a retry-recovered scenario as `flaky`, not `failed`, so such a run advances the streak without being fully clean. The dashboard labels it "Zero-failure streak", explains the distinction in the trend's "Trend interpretation" section, and shows the run's flaky count separately as "Passed on retry" under execution outcomes. Older history rows get a flaky count only when it can be derived from their recorded passed/failed/skipped totals - never an assumed zero. Making the streak itself flaky-aware would change a published claim and is a separate decision.
 

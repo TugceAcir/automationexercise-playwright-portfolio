@@ -4,17 +4,24 @@ import { REPORT_SCRIPT, RUNNER_SCRIPT } from './client-script';
 import { commandPath, shellQuote } from './commands';
 import { isScenarioIdTag, scenarioIdForScenario, type RunSummary } from './report-model';
 import { buildGherkinCsv, type EnrichedScenario } from './scenario-enrichment';
-import { ENVIRONMENT_SCENARIO_PENALTY, FAILED_SCENARIO_PENALTY, SKIPPED_SCENARIO_PENALTY } from './scoring';
+import { assessRunHealth, formatRate, MIN_VERIFIED_COVERAGE, RUN_HEALTH_LABEL, type RunHealth, type RunHealthStatus } from './run-health';
 import { REPORT_STYLES } from './styles';
 import { SUPPLEMENTAL_GHERKIN } from './supplemental-gherkin';
 
 export type TrendSummary = {
-  current: number;
-  best: number;
-  previous?: number;
-  runs: number;
+  current?: RunHealthStatus;
+  previous?: RunHealthStatus;
+  healthyRuns: number;
   cleanStreak: number;
   comparableRuns: number;
+};
+
+const HEALTH_TONE: Record<RunHealthStatus, SignalTone> = {
+  healthy: 'clean',
+  watch: 'caution',
+  attention: 'danger',
+  'at-risk': 'danger',
+  'no-data': 'neutral'
 };
 
 type ModuleSummary = {
@@ -37,7 +44,7 @@ type BrowserSummary = {
   skipped: number;
 };
 
-type SignalTone = 'clean' | 'caution' | 'warning' | 'danger' | 'neutral';
+type SignalTone = 'clean' | 'caution' | 'danger' | 'neutral';
 
 type BusinessSignal = {
   tone: SignalTone;
@@ -88,20 +95,19 @@ export function renderBusinessReportHtml(
   const flaky = summary.flaky ?? scenarios.filter((scenario) => scenario.statusGroup === 'flaky').length;
   const executed = passed + flaky + failed + skipped;
   const effectivePassed = passed + flaky;
+  const health = assessRunHealth({ ...summary, flaky });
   const modules = summarizeModules(scenarios);
   const browsers = summarizeBrowsers(scenarios);
   const browserKeys = browsers.map((item) => item.browser);
   const uniqueScenarioCount = countUniqueScenarios(scenarios);
   const shortDate = formatShortDate(summary.generatedAt);
   const scopeTitle = summary.scope === 'full-regression' ? 'Full UI regression' : 'Focused UI run';
-  const scopeMeta = `<strong>${uniqueScenarioCount} ${plural(uniqueScenarioCount, 'scenario')}</strong><span aria-hidden="true">·</span>${browsers.length} ${plural(browsers.length, 'browser')}`;
-  const signal = buildBusinessSignal(summary, scenarios, flaky, reviewFailed, environmentFailed);
-  const confidenceDelta = describeConfidenceMetricNote(summary, trend);
-  const passRateMetric = formatPassRateMetric(effectivePassed, executed);
-  const durationMetric = formatDurationMetricHtml(summary.durationMs);
+  const scopeMeta = `<strong>${uniqueScenarioCount} ${plural(uniqueScenarioCount, 'scenario')}</strong><span aria-hidden="true">·</span>${browsers.length} ${plural(browsers.length, 'browser')}<span aria-hidden="true">·</span>${escapeHtml(formatDurationPlain(summary.durationMs))}`;
+  const signal = buildBusinessSignal(summary, scenarios, flaky, health);
+  const statusChange = describeStatusChange(summary, trend, health);
   const sortedScenarios = [...scenarios].sort((first, second) => STATUS_SORT_ORDER[first.statusGroup] - STATUS_SORT_ORDER[second.statusGroup]);
   const evidenceGroups = groupEvidence(sortedScenarios);
-  const summaryText = buildSummaryText(summary, flaky, accessibility);
+  const summaryText = buildSummaryText(summary, flaky, health, accessibility);
   const businessSummaryText = buildBusinessSummaryText({
     summary,
     flaky,
@@ -112,7 +118,8 @@ export function renderBusinessReportHtml(
     shortDate,
     scopeTitle,
     signal,
-    confidenceDelta,
+    health,
+    statusChange,
     accessibility
   });
   const csvBase64 = Buffer.from(buildGherkinCsv(scenarios), 'utf8').toString('base64');
@@ -120,15 +127,7 @@ export function renderBusinessReportHtml(
   const reviewCountLabel = buildReviewCountLabel(failed, flaky, skipped);
   const a11yBaselineLine = buildAccessibilityBaselineLine(accessibility);
   const sharedSignalHtml = renderBusinessSignal(signal);
-  const sharedMetricsHtml = renderBusinessMetrics({
-    passRateMetric,
-    effectivePassed,
-    executed,
-    passed,
-    durationMetric,
-    confidenceScore: summary.confidenceScore,
-    confidenceDelta
-  });
+  const sharedMetricsHtml = renderBusinessMetrics(summary, health, statusChange);
 
   return `<!doctype html>
 <html lang="en">
@@ -173,9 +172,9 @@ export function renderBusinessReportHtml(
       <div class="section-heading"><div><h2 id="business-trend-title">Trend &amp; outcomes</h2><p>How this run compares with earlier full regressions.</p></div></div>
       <div class="overview-grid grid">
         <section class="panel trend-panel" aria-labelledby="trend-title">
-          <header class="panel-heading"><div><h3 id="trend-title">Confidence trend</h3><p>Full-regression runs in recorded order</p></div><span class="legend-key"><i></i>Confidence score</span></header>
-          <div id="trend-chart">${renderConfidenceChart(history)}</div>
-          <div class="trend-facts" id="trend-facts"><span>Recorded runs <strong>${trend.comparableRuns}</strong></span><span>Best score <strong>${trend.best}/100</strong></span><span>Zero-failure streak <strong>${trend.cleanStreak}</strong></span></div>
+          <header class="panel-heading"><div><h3 id="trend-title">Run status trend</h3><p>Exceptions per full regression</p></div><span class="legend-key exception-legend">${EXCEPTION_KINDS.map((kind) => `<span><i class="exception-${kind.key}"></i>${escapeHtml(kind.label)}</span>`).join('')}</span></header>
+          <div id="trend-chart">${renderExceptionChart(history)}</div>
+          <div class="trend-facts" id="trend-facts"><span>Recorded runs <strong>${trend.comparableRuns}</strong></span><span>Healthy runs <strong>${trend.healthyRuns} of ${trend.comparableRuns}</strong></span><span>Zero-failure streak <strong>${trend.cleanStreak}</strong></span></div>
           <details class="methodology"><summary>Trend interpretation<span class="disclosure-hint" aria-hidden="true"></span></summary><div id="trend-interpretation">${renderTrendSummary(trend, summary, flaky)}</div></details>
         </section>
         <section class="panel outcome-panel" aria-labelledby="outcomes-title">
@@ -371,36 +370,44 @@ function renderBusinessSignal(signal: BusinessSignal): string {
         </div>`;
 }
 
-function renderBusinessMetrics(values: {
-  passRateMetric: string;
-  effectivePassed: number;
-  executed: number;
-  passed: number;
-  durationMetric: string;
-  confidenceScore: number;
-  confidenceDelta: string;
-}): string {
+function renderBusinessMetrics(summary: RunSummary, health: RunHealth, statusChange: string): string {
+  const productPassed = Math.max(0, summary.total - summary.failed - summary.skipped);
+  const flaky = health.flaky;
   return `<dl class="metrics business-metrics" aria-label="Business summary">
-          <div><dt>Effective pass rate</dt><dd>${values.passRateMetric}<span>${values.effectivePassed} of ${values.executed}, retries included</span></dd></div>
-          <div><dt>Stable passed</dt><dd>${values.passed}<span>Passed on the first attempt</span></dd></div>
-          <div><dt>Total runtime</dt><dd>${values.durationMetric}<span>Wall-clock duration</span></dd></div>
-          <div><dt>Run confidence</dt><dd>${values.confidenceScore}<small>/100</small><span>${escapeHtml(values.confidenceDelta)}</span></dd></div>
+          <div data-health="${health.status}"><dt>Run status</dt><dd class="status-value">${escapeHtml(health.label)}<span>${escapeHtml(statusChange)}</span></dd></div>
+          <div><dt>Product pass rate</dt><dd>${formatRateHtml(health.productPassRate)}<span>${health.conclusive > 0 ? `${productPassed} of ${health.conclusive} verdicts, retries included` : 'No execution reached a verdict'}</span></dd></div>
+          <div><dt>Verified coverage</dt><dd>${formatRateHtml(health.verifiedCoverage)}<span>${health.conclusive} of ${summary.total} reached a verdict</span></dd></div>
+          <div><dt>Flake rate</dt><dd>${formatRateHtml(health.flakeRate)}<span>${flaky === undefined ? 'Not recorded for this run' : `${flaky} passed only on retry`}</span></dd></div>
         </dl>`;
 }
 
-function buildBusinessSignal(
-  summary: RunSummary,
-  scenarios: EnrichedScenario[],
-  flaky: number,
-  reviewFailed: number,
-  environmentFailed: number
-): BusinessSignal {
-  if (summary.total === 0) {
+function formatRateHtml(rate: number | undefined): string {
+  const text = formatRate(rate);
+  return text.endsWith('%') ? `${text.slice(0, -1)}<small>%</small>` : text;
+}
+
+function buildBusinessSignal(summary: RunSummary, scenarios: EnrichedScenario[], flaky: number, health: RunHealth): BusinessSignal {
+  const tone = HEALTH_TONE[health.status];
+  const label = health.label;
+  const environmentFailed = summary.environmentFailed;
+  const reviewFailed = health.reviewFailed;
+
+  if (health.status === 'no-data') {
     return {
-      tone: 'neutral',
-      label: 'No executions recorded',
+      tone,
+      label,
       headline: 'No browser executions were recorded for this run.',
       detail: 'Run the Playwright suite to populate execution outcomes and scenario evidence.'
+    };
+  }
+
+  if (health.verifiedCoverage !== undefined && health.verifiedCoverage < MIN_VERIFIED_COVERAGE) {
+    const unverified = summary.total - health.conclusive;
+    return {
+      tone,
+      label,
+      headline: `Only ${formatRate(health.verifiedCoverage)} of executions reached a verdict.`,
+      detail: `${unverified} of ${summary.total} ${plural(summary.total, 'execution')} could not be verified (${environmentFailed} interrupted by demo-site outages, ${summary.skipped} skipped), so this run cannot vouch for the suite.`
     };
   }
 
@@ -409,7 +416,9 @@ function buildBusinessSignal(
       scenarios.filter((scenario) => scenario.statusGroup === 'failed' && scenario.causeGroup !== 'environment')
     );
     const areaClause = reviewAreas.length ? ` in ${joinList(reviewAreas)}` : '';
+    const smoke = health.smokeReviewFailed ?? 0;
     const extraParts = [
+      smoke > 0 ? `${smoke} of them ${smoke === 1 ? 'is a' : 'are'} core smoke ${plural(smoke, 'journey')}.` : '',
       environmentFailed > 0
         ? `${environmentFailed} additional ${plural(environmentFailed, 'failure')} matched known demo-site instability.`
         : 'No environment-classified failures were recorded.',
@@ -417,8 +426,8 @@ function buildBusinessSignal(
     ].filter(Boolean);
 
     return {
-      tone: 'danger',
-      label: 'Failures need review',
+      tone,
+      label,
       headline: `${reviewFailed} ${plural(reviewFailed, 'execution')} failed${areaClause} and ${reviewFailed === 1 ? 'needs' : 'need'} triage.`,
       detail: extraParts.join(' ')
     };
@@ -432,17 +441,17 @@ function buildBusinessSignal(
         : `${summary.failed} browser ${plural(summary.failed, 'run')} failed across ${joinList(failedAreas)}.`;
 
     return {
-      tone: 'warning',
-      label: 'Review environment risk',
+      tone,
+      label,
       headline,
-      detail: `${summary.failed === 1 ? 'This failure' : 'All failures'} matched known demo-site instability. No other failures were recorded.`
+      detail: `${summary.failed === 1 ? 'This failure' : 'All failures'} matched known demo-site instability, so ${summary.failed === 1 ? 'it' : 'they'} lower verified coverage, not the product pass rate.`
     };
   }
 
   if (summary.skipped > 0) {
     return {
-      tone: 'caution',
-      label: 'Review skipped coverage',
+      tone,
+      label,
       headline: `${summary.skipped} ${plural(summary.skipped, 'execution')} skipped.`,
       detail: 'Every executed scenario passed, but skipped coverage remains unverified.'
     };
@@ -450,62 +459,89 @@ function buildBusinessSignal(
 
   if (flaky > 0) {
     return {
-      tone: 'caution',
-      label: 'Passed with retries',
+      tone,
+      label,
       headline: `All ${summary.total} executions passed, with ${flaky} recovered on retry.`,
       detail: 'No failures or skips were recorded. Review retry-recovered scenarios below to keep the signal stable.'
     };
   }
 
   return {
-    tone: 'clean',
-    label: 'Clean run observed',
+    tone,
+    label,
     headline: `All ${summary.total} browser executions passed on the first attempt.`,
     detail: 'No failures, skips, or retry-recovered scenarios were recorded in this run.'
   };
 }
 
-function renderConfidenceChart(history: RunSummary[]): string {
+const EXCEPTION_KINDS = [
+  { key: 'review', label: 'Needs review' },
+  { key: 'environment', label: 'Demo-site outage' },
+  { key: 'flaky', label: 'Passed on retry' },
+  { key: 'skipped', label: 'Skipped' }
+] as const;
+
+type ExceptionKey = (typeof EXCEPTION_KINDS)[number]['key'];
+
+// One stacked bar per full run, counting what kept it from being clean. Pass rates sit
+// between 97% and 100% on this suite, so a rate line would be flat; counts show what
+// actually changed between runs. A clean run draws a baseline tick, not an empty gap.
+function renderExceptionChart(history: RunSummary[]): string {
   const comparable = history.filter((run) => run.scope === 'full-regression');
   if (!comparable.length) {
     return '<p class="trend-empty">No full-regression runs recorded yet. Complete a full cross-browser run to start the trend.</p>';
   }
 
-  const minRecorded = Math.min(...comparable.map((run) => run.confidenceScore));
-  const yMin = minRecorded < 50 ? 0 : 50;
-  const yMid = yMin === 0 ? 50 : 75;
-  const yMax = 100;
+  const bars = comparable.map((run) => {
+    const health = assessRunHealth(run);
+    const counts: Record<ExceptionKey, number> = {
+      review: health.reviewFailed,
+      environment: run.environmentFailed ?? 0,
+      flaky: run.flaky ?? 0,
+      skipped: run.skipped
+    };
+    const exceptions = counts.review + counts.environment + counts.flaky + counts.skipped;
+    return { run, health, counts, exceptions };
+  });
+
+  const maxExceptions = Math.max(...bars.map((bar) => bar.exceptions));
+  const yMax = Math.max(4, Math.ceil(maxExceptions / 2) * 2);
+  const yMid = yMax / 2;
   const topY = 13;
   const bottomY = 104;
   const midY = (topY + bottomY) / 2;
-  const leftX = 12;
-  const rightX = 588;
+  const slot = 576 / bars.length;
+  const barWidth = Math.min(34, slot * 0.62);
 
-  const points = comparable.map((run, index) => {
-    const x = comparable.length === 1 ? 300 : leftX + (index / (comparable.length - 1)) * (rightX - leftX);
-    const clamped = Math.max(yMin, Math.min(yMax, run.confidenceScore));
-    const y = bottomY - ((clamped - yMin) / (yMax - yMin)) * (bottomY - topY);
-    const isoDate = run.generatedAt.slice(0, 10);
-    return { x, y, isoDate, score: run.confidenceScore, generatedAt: run.generatedAt };
-  });
-
-  const ariaPoints = points.map((point) => `${point.isoDate}: ${point.score}`).join('; ');
-  const polylinePoints = points.map((point) => `${point.x.toFixed(1)},${point.y.toFixed(1)}`).join(' ');
-  const areaHtml =
-    points.length >= 2
-      ? `<polygon points="${polylinePoints} ${rightX},${bottomY} ${leftX},${bottomY}" fill="#e9efff"></polygon>` +
-        `<polyline points="${polylinePoints}" fill="none" stroke="#335dc7" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"></polyline>`
-      : '';
-  const dotsHtml = points
-    .map(
-      (point) =>
-        `<path d="M ${point.x.toFixed(1)} ${point.y.toFixed(1)} h .1" fill="none" stroke="#335dc7" stroke-width="6" stroke-linecap="round" vector-effect="non-scaling-stroke"><title>${escapeHtml(point.isoDate)} · ${point.score}/100</title></path>`
-    )
+  const barsHtml = bars
+    .map((bar, index) => {
+      const x = 12 + slot * index + (slot - barWidth) / 2;
+      const isoDate = bar.run.generatedAt.slice(0, 10);
+      const breakdown = EXCEPTION_KINDS.filter((kind) => bar.counts[kind.key] > 0)
+        .map((kind) => `${bar.counts[kind.key]} ${kind.label.toLowerCase()}`)
+        .join(', ');
+      const title = `${isoDate} · ${bar.health.label}${breakdown ? ` · ${breakdown}` : ' · no exceptions'}`;
+      if (bar.exceptions === 0) {
+        return `<g data-health="${bar.health.status}"><title>${escapeHtml(title)}</title><rect class="exception-clean" x="${x.toFixed(1)}" y="${bottomY - 3}" width="${barWidth.toFixed(1)}" height="3" rx="1"></rect></g>`;
+      }
+      let y = bottomY;
+      const segments = EXCEPTION_KINDS.filter((kind) => bar.counts[kind.key] > 0)
+        .map((kind) => {
+          const height = (bar.counts[kind.key] / yMax) * (bottomY - topY);
+          y -= height;
+          return `<rect class="exception-${kind.key}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${height.toFixed(1)}"></rect>`;
+        })
+        .join('');
+      return `<g data-health="${bar.health.status}"><title>${escapeHtml(title)}</title>${segments}</g>`;
+    })
     .join('');
 
+  const ariaPoints = bars
+    .map((bar) => `${bar.run.generatedAt.slice(0, 10)}: ${bar.health.label}, ${bar.exceptions} ${plural(bar.exceptions, 'exception')}`)
+    .join('; ');
   const axisLabels = buildAxisDates(comparable);
 
-  return `<div class="chart-plot"><span class="chart-label" aria-hidden="true" style="top:${topY.toFixed(1)}px">${yMax}</span><span class="chart-label" aria-hidden="true" style="top:${midY.toFixed(1)}px">${yMid}</span><span class="chart-label" aria-hidden="true" style="top:${bottomY.toFixed(1)}px">${yMin}</span><svg class="confidence-figure" viewBox="0 0 600 115" preserveAspectRatio="none" role="img" aria-label="Confidence score out of 100 by regression run. ${escapeHtml(ariaPoints)}"><line x1="0" x2="600" y1="${topY}" y2="${topY}" stroke="#dfe6f1" vector-effect="non-scaling-stroke"></line><line x1="0" x2="600" y1="${midY}" y2="${midY}" stroke="#dfe6f1" vector-effect="non-scaling-stroke"></line><line x1="0" x2="600" y1="${bottomY}" y2="${bottomY}" stroke="#dfe6f1" vector-effect="non-scaling-stroke"></line>${areaHtml}${dotsHtml}</svg></div><div class="chart-axis" aria-hidden="true">${axisLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join('')}</div>`;
+  return `<div class="chart-plot"><span class="chart-label" aria-hidden="true" style="top:${topY.toFixed(1)}px">${yMax}</span><span class="chart-label" aria-hidden="true" style="top:${midY.toFixed(1)}px">${yMid}</span><span class="chart-label" aria-hidden="true" style="top:${bottomY.toFixed(1)}px">0</span><svg class="exception-figure" viewBox="0 0 600 115" preserveAspectRatio="none" role="img" aria-label="Run status and exception count by full-regression run. ${escapeHtml(ariaPoints)}"><line x1="0" x2="600" y1="${topY}" y2="${topY}" stroke="#dfe6f1" vector-effect="non-scaling-stroke"></line><line x1="0" x2="600" y1="${midY}" y2="${midY}" stroke="#dfe6f1" vector-effect="non-scaling-stroke"></line><line x1="0" x2="600" y1="${bottomY}" y2="${bottomY}" stroke="#dfe6f1" vector-effect="non-scaling-stroke"></line>${barsHtml}</svg></div><div class="chart-axis" aria-hidden="true">${axisLabels.map((label) => `<span>${escapeHtml(label)}</span>`).join('')}</div>`;
 }
 
 function buildAxisDates(runs: RunSummary[]): string[] {
@@ -742,10 +778,10 @@ function renderTrendSummary(trend: TrendSummary, summary: RunSummary, flaky: num
       : '';
 
   return `<div class="status-chart">
-    <div class="subtle"><strong>Where it stands:</strong> confidence is ${trend.current}/100 (${confidenceLabel(trend.current)}), ${escapeHtml(describeTrendChange(trend))}.</div>
+    <div class="subtle"><strong>Where it stands:</strong> the latest complete run is <strong>${escapeHtml(trend.current ? RUN_HEALTH_LABEL[trend.current] : 'unknown')}</strong>, ${escapeHtml(describeTrendChange(trend))}. ${trend.healthyRuns} of ${trend.comparableRuns} complete ${plural(trend.comparableRuns, 'run')} recorded so far ${trend.healthyRuns === 1 ? 'was' : 'were'} fully healthy.</div>
     <div class="subtle"><strong>What moved it:</strong> ${escapeHtml(describePlainDriver(summary, flaky))}</div>
     <div class="subtle"><strong>Streak:</strong> ${trend.cleanStreak} complete ${plural(trend.cleanStreak, 'run')} in a row without a failed check. A run where a check passed only on retry still counts, so this is not the same as fully clean runs.</div>
-    <div class="subtle"><strong>Keep in mind:</strong> the shop under test is a public demo site run by a third party. Its outages can lower the score even when nothing changed in the tested journeys.</div>${partialNote}
+    <div class="subtle"><strong>Keep in mind:</strong> the shop under test is a public demo site run by a third party. Its outages are counted on their own: they lower how much of the suite was verified, not the product pass rate.</div>${partialNote}
   </div>`;
 }
 
@@ -767,15 +803,18 @@ function describePlainDriver(summary: RunSummary, flaky: number): string {
   return 'every check passed on the first attempt.';
 }
 
-// Technical-facing: how the score is built and how failures are classified.
+// Technical-facing: how the run status is decided and how failures are classified.
 function renderScoringMethod(trend: TrendSummary, summary: RunSummary, flaky: number): string {
   const basis =
     trend.comparableRuns === 0
       ? 'no full-regression run recorded yet; focused local runs are recorded but excluded from the trend.'
       : `trend compares ${trend.comparableRuns} full-regression ${plural(trend.comparableRuns, 'run')} only; focused local runs are recorded but excluded.`;
+  const coverageFloor = `${Math.round(MIN_VERIFIED_COVERAGE * 100)}%`;
 
-  return `<details class="methodology scoring-method" id="scoring-method"><summary>How the confidence score is calculated<span class="disclosure-hint" aria-hidden="true"></span></summary><div class="status-chart">
-    <div class="subtle"><strong>Formula:</strong> first-attempt pass rate (a check that passed only on retry does not count as passed) minus ${FAILED_SCENARIO_PENALTY} points per failure needing review, ${ENVIRONMENT_SCENARIO_PENALTY} per environment-classified failure, and ${SKIPPED_SCENARIO_PENALTY} per skipped scenario. It is a triage signal, not a release guarantee.</div>
+  return `<details class="methodology scoring-method" id="scoring-method"><summary>How the run status is decided<span class="disclosure-hint" aria-hidden="true"></span></summary><div class="status-chart">
+    <div class="subtle"><strong>Status:</strong> the first rule that matches wins. <em>At risk</em>: a <code>@smoke</code> scenario failed for a reason other than the demo site, or under ${coverageFloor} of executions reached a verdict. <em>Needs attention</em>: any failure needing review. <em>Watch</em>: any demo-site outage, skip or retry-recovered pass. <em>Healthy</em>: none of these. It is a triage signal, not a release guarantee.</div>
+    <div class="subtle"><strong>Ratios:</strong> a <em>verdict</em> is any execution except a demo-site outage or a skip. Product pass rate = passed (first time or on retry) / verdicts. Verified coverage = verdicts / all executions. Flake rate = passed only on retry / verdicts. With no verdicts a ratio reads N/A, never 0% or 100%.</div>
+    <div class="subtle"><strong>History:</strong> the status is computed from counts every history row already records, so older runs are judged by the same rules. Smoke failures are recorded from this version on; older rows cannot be <em>At risk</em> for that reason because the count is unknown, not zero.</div>
     <div class="subtle"><strong>Signal:</strong> ${escapeHtml(buildConfidenceSignal(summary, flaky))}</div>
     <div class="subtle"><strong>Reliability:</strong> ${escapeHtml(buildReliabilityNote(trend, summary, flaky))}</div>
     <div class="subtle"><strong>Basis:</strong> ${escapeHtml(basis)}</div>
@@ -853,7 +892,8 @@ function buildBusinessSummaryText(input: {
   shortDate: string;
   scopeTitle: string;
   signal: BusinessSignal;
-  confidenceDelta: string;
+  health: RunHealth;
+  statusChange: string;
   accessibility: AccessibilitySummary | undefined;
 }): string {
   const passRatePlain = formatPassRatePlain(input.effectivePassed, input.executed);
@@ -874,17 +914,20 @@ function buildBusinessSummaryText(input: {
     `Stable passed: ${input.summary.passed}.`,
     `Total runtime: ${formatDurationPlain(input.summary.durationMs)}.`,
     `Coverage: ${input.uniqueScenarioCount} ${plural(input.uniqueScenarioCount, 'scenario')} across ${input.browserCount} ${plural(input.browserCount, 'browser')}.`,
-    `Run confidence: ${input.summary.confidenceScore}/100 (${input.confidenceDelta}).`,
+    `Run status: ${input.health.label} (${input.statusChange}).`,
+    `Product pass rate: ${formatRate(input.health.productPassRate)} · Verified coverage: ${formatRate(input.health.verifiedCoverage)} · Flake rate: ${formatRate(input.health.flakeRate)}.`,
     `Accessibility baseline: ${a11yPlain}`
   ].join('\n');
 }
 
-function buildSummaryText(summary: RunSummary, flaky: number, accessibility: AccessibilitySummary | undefined): string {
+function buildSummaryText(summary: RunSummary, flaky: number, health: RunHealth, accessibility: AccessibilitySummary | undefined): string {
   return [
     'Automation Exercise Test Report',
     `Generated: ${new Date(summary.generatedAt).toLocaleString()}`,
-    `Confidence score: ${summary.confidenceScore}`,
-    `Confidence formula: pass rate minus ${FAILED_SCENARIO_PENALTY} per review failure, ${ENVIRONMENT_SCENARIO_PENALTY} per environment-classified failure, and ${SKIPPED_SCENARIO_PENALTY} per skipped scenario`,
+    `Run status: ${health.label}`,
+    `Product pass rate: ${formatRate(health.productPassRate)}`,
+    `Verified coverage: ${formatRate(health.verifiedCoverage)}`,
+    `Flake rate: ${formatRate(health.flakeRate)}`,
     `Total scenarios: ${summary.total}`,
     `Passed: ${summary.passed}`,
     `Failed: ${summary.failed}`,
@@ -892,7 +935,6 @@ function buildSummaryText(summary: RunSummary, flaky: number, accessibility: Acc
     `Skipped: ${summary.skipped}`,
     `Flaky: ${flaky}`,
     `Duration: ${formatDuration(summary.durationMs)}`,
-    `Status: ${statusLabel(summary)}`,
     ...accessibilityExecutiveSummary(accessibility)
   ].join('\n');
 }
@@ -957,33 +999,17 @@ function runCommandForModule(module: ModuleSummary): string {
   return `npx playwright test ${module.files.map(commandPath).map(shellQuote).join(' ')}`;
 }
 
-function describeConfidenceMetricNote(summary: RunSummary, trend: TrendSummary): string {
-  if (summary.scope !== 'full-regression') {
-    return 'Focused run · excluded from full-run trend';
-  }
-  if (trend.previous === undefined) {
-    return 'First recorded full run';
-  }
-  const delta = summary.confidenceScore - trend.previous;
-  if (delta === 0) return 'Unchanged from the previous full run';
-  const points = Math.abs(delta);
-  const direction = delta > 0 ? 'Up' : 'Down';
-  return `${direction} ${points} ${plural(points, 'point')} from the previous full run`;
-}
-
-function confidenceLabel(score: number): string {
-  if (score >= 90) return 'Excellent';
-  if (score >= 70) return 'Good';
-  if (score >= 50) return 'At Risk';
-  return 'Critical';
+function describeStatusChange(summary: RunSummary, trend: TrendSummary, health: RunHealth): string {
+  if (summary.scope !== 'full-regression') return 'Focused run · excluded from full-run trend';
+  if (trend.previous === undefined) return 'First recorded full run';
+  if (trend.previous === health.status) return 'Same as the previous full run';
+  return `Was ${RUN_HEALTH_LABEL[trend.previous]} in the previous full run`;
 }
 
 function describeTrendChange(trend: TrendSummary): string {
-  if (trend.previous === undefined) return 'first recorded run';
-
-  const delta = trend.current - trend.previous;
-  if (delta === 0) return 'unchanged since the previous run';
-  return delta > 0 ? `up ${delta} since the previous run` : `down ${Math.abs(delta)} since the previous run`;
+  if (trend.previous === undefined) return 'the first one recorded';
+  if (trend.previous === trend.current) return 'the same as the run before it';
+  return `after ${RUN_HEALTH_LABEL[trend.previous]} in the run before it`;
 }
 
 function buildConfidenceSignal(summary: RunSummary, flaky: number): string {
@@ -1033,35 +1059,10 @@ function formatAxisDate(isoDate: string): string {
   return axisDateFormatter.format(date);
 }
 
-function formatPassRateMetric(effectivePassed: number, executed: number): string {
-  if (executed <= 0) return '0<small>%</small>';
-  if (effectivePassed === executed) return '100<small>%</small>';
-  return `${((effectivePassed / executed) * 100).toFixed(1)}<small>%</small>`;
-}
-
 function formatPassRatePlain(effectivePassed: number, executed: number): string {
   if (executed <= 0) return '0%';
   if (effectivePassed === executed) return '100%';
   return `${((effectivePassed / executed) * 100).toFixed(1)}%`;
-}
-
-function formatDurationMetricHtml(ms: number): string {
-  if (ms >= 3_600_000) {
-    const totalMinutes = Math.round(ms / 60_000);
-    const hours = Math.floor(totalMinutes / 60);
-    const minutes = totalMinutes % 60;
-    return `${hours}<small>h</small> ${minutes}<small>m</small>`;
-  }
-  if (ms >= 60_000) {
-    const totalSeconds = Math.round(ms / 1000);
-    const minutes = Math.floor(totalSeconds / 60);
-    const seconds = totalSeconds % 60;
-    return `${minutes}<small>m</small> ${seconds}<small>s</small>`;
-  }
-  if (ms >= 1000) {
-    return `${(ms / 1000).toFixed(1)}<small>s</small>`;
-  }
-  return `${Math.round(ms)}<small>ms</small>`;
 }
 
 function formatDurationPlain(ms: number): string {
@@ -1099,12 +1100,6 @@ function browserLabel(browser: string): string {
   if (browser === 'firefox') return 'Firefox';
   if (browser === 'webkit') return 'WebKit';
   return browser;
-}
-
-function statusLabel(summary: RunSummary): string {
-  if (summary.failed > 0) return 'Action Required';
-  if (summary.skipped > 0) return 'Review Skips';
-  return 'Ready For Review';
 }
 
 function percentage(value: number, total: number): number {

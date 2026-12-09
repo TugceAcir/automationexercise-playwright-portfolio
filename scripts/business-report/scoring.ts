@@ -1,12 +1,14 @@
 ﻿import { countE2eCoverage } from '../coverage-counts';
 import type { PlaywrightJsonReport } from '../types/playwright-json';
 import type { RunScope, RunSummary, ScenarioResult } from './report-model';
+import { countSmokeReviewFailures } from './run-health';
 
 export const FAILED_SCENARIO_PENALTY = 12;
 export const ENVIRONMENT_SCENARIO_PENALTY = 4;
 export const SKIPPED_SCENARIO_PENALTY = 4;
 
-// Portfolio triage score: pass rate with visible penalties for scenarios needing review.
+// Retired portfolio triage score, kept only so history rows stay comparable for older
+// readers. The report shows `assessRunHealth()` instead.
 export function calculateConfidenceScore(total: number, passed: number, failed: number, skipped: number, environmentFailed = 0): number {
   const passRate = total === 0 ? 0 : passed / total;
   const reviewFailures = Math.max(0, failed - environmentFailed);
@@ -52,6 +54,7 @@ export function summarizeRun(report: Pick<PlaywrightJsonReport, 'stats'>, scenar
     environmentFailed,
     skipped,
     flaky,
+    smokeReviewFailed: countSmokeReviewFailures(scenarios),
     durationMs: report.stats?.duration ?? scenarios.reduce((totalDuration, scenario) => totalDuration + scenario.durationMs, 0),
     confidenceScore: calculateConfidenceScore(total, passed, failed, skipped, environmentFailed),
     scope: resolveRunScope(total),
