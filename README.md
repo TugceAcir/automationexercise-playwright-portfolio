@@ -79,6 +79,7 @@ npm run test:a11y        # Run informational WCAG 2.1 A/AA checks in Chromium
 npm run test:headed      # Debug in headed browser mode
 npm run test:ui          # Use Playwright UI mode
 npm run report           # Open Playwright technical HTML report
+npm run report:server    # Start the local report server and open the report, with Run tests enabled
 npm run business-report  # Regenerate the business dashboard from latest JSON results
 npm run demo-site:preflight # Check the public demo site is reachable before a run
 npm run triage:failures  # Summarize and classify failure evidence after a failed run
@@ -140,9 +141,9 @@ The suite intentionally keeps one strong version of each behavior. Low-value dup
 After each run, Playwright creates two report layers:
 
 - `playwright-report/`: technical report with traces and failure evidence.
-- `business-report/index.html`: portfolio-facing dashboard for recruiters and QA leads.
+- `business-report/index.html`: portfolio-facing report with two views — a concise **Business Report** (signal summary, key metrics, full-regression confidence trend with a plain-language interpretation, execution outcomes, a per-area status for each customer journey, filterable "What to review" exceptions, and accessibility baseline) and a **Technical Report** (how the confidence score is calculated, business-area and browser tables, slowest tests, WCAG 2.1 A/AA baseline details, filterable scenario evidence with Gherkin, CSV and PDF exports, and copyable commands). Running `npm run report:server` serves the report locally on `127.0.0.1` and enables launching selected or full UI, accessibility, and API suites directly from the **Run Tests** panel.
 
-The business report includes a portfolio risk indicator, feature coverage, browser coverage, failed scenario risk, duration, attempts, WCAG 2.1 A/AA accessibility baseline results, and a trend built from full-regression runs only. Failures that match the public demo site's known signatures - queue-full pages, transient `500`/`503`/`520` responses, blank bodies, navigation timeouts - are reported as environment risk rather than hidden. For a failed run, `npm run triage:failures` (also posted to the GitHub job summary) separates those from failures needing review.
+The report classifies failures matching the public demo site's known signatures - queue-full pages, transient `500`/`503`/`520` responses, blank bodies, navigation timeouts - as environment risk rather than hiding them, and builds the confidence trend from full-regression runs only. For a failed run, `npm run triage:failures` (also posted to the GitHub job summary) separates those from failures needing review.
 
 How the risk indicator is scored, and why focused runs are kept out of the trend, is in the [test strategy](docs/test-strategy.md#reporting-strategy).
 
@@ -154,7 +155,7 @@ The dashboard is published from successful `main` runs when dashboard publishing
 
 ![Business dashboard preview](docs/assets/business-dashboard.png)
 
-The screenshot is a **layout preview**, captured on 2026-09-13 from the published dashboard after full-regression run [`34774173128`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/34774173128) on commit `274e3fc` - 207/207 with no failed, skipped or flaky results. It is a static image, so it falls behind as later runs publish: the live GitHub Pages dashboard and `business-report/index.html` remain the source of truth for current results, and the generated coverage table above carries the current suite size.
+The screenshot is a **layout preview**, captured on 2026-12-09 from a local full-regression snapshot recorded on 2026-12-09 (207/213 passed first time, 6 failed - 5 environment-classified and 1 requiring triage - with 7/7 accessibility baseline checks passed, based on `28bfb2c`). It is a static image, so it falls behind as later runs publish: the live GitHub Pages dashboard and `business-report/index.html` remain the source of truth for current results, and the generated coverage table above carries the current suite size.
 
 ## CI/CD
 
