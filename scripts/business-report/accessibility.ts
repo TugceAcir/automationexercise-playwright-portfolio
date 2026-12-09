@@ -35,8 +35,8 @@ export function renderAccessibilityPanel(summary: AccessibilitySummary | undefin
   return `<div class="panel" aria-label="Accessibility results">
       <h2>Accessibility — ${escapeHtml(summary.standard)}</h2>
       <div class="a11y-summary"><strong>${escapeHtml(headline)}</strong><span>${escapeHtml(summary.browser)} | ${escapeHtml(summary.engine)} | Revision ${escapeHtml(shortRevision(summary.sourceRevision))} | ${escapeHtml(new Date(summary.generatedAt).toLocaleString())}</span></div>
-      <div class="a11y-table" role="table" aria-label="Accessibility states">
-        <div class="a11y-row a11y-header" role="row"><span>Case</span><span>Page state</span><span>Status</span><span>Known findings</span><span>New</span><span>Resolved</span></div>
+      <div class="a11y-table" role="table" aria-label="Accessibility states" tabindex="0">
+        <div class="a11y-row a11y-header" role="row"><span role="columnheader">Case</span><span role="columnheader">Page state</span><span role="columnheader">Status</span><span role="columnheader">Known findings</span><span role="columnheader">New</span><span role="columnheader">Resolved</span></div>
         ${rows}
       </div>
       <div class="subtle a11y-note"><strong>Interpretation</strong> Known findings document existing issues on the demo site. Complete WCAG evaluation also requires manual keyboard, focus, screen-reader, and content review.</div>
@@ -60,12 +60,12 @@ function renderStateRow(state: AccessibilityStateResult): string {
   const removed = state.removedRuleIds.join(', ') || '—';
 
   return `<div class="a11y-row" role="row">
-          <strong>${escapeHtml(state.caseId)}</strong>
-          <span><strong>${escapeHtml(state.title)}</strong><small>${escapeHtml(state.tags.join(' '))}</small></span>
-          <span class="a11y-status a11y-${state.status}">${escapeHtml(status)}</span>
-          <span>${escapeHtml(current)}</span>
-          <span>${escapeHtml(added)}</span>
-          <span>${escapeHtml(removed)}</span>
+          <strong role="cell">${escapeHtml(state.caseId)}</strong>
+          <span role="cell"><strong>${escapeHtml(state.title)}</strong><small>${escapeHtml(state.tags.join(' '))}</small></span>
+          <span class="a11y-status a11y-${state.status}" role="cell">${escapeHtml(status)}</span>
+          <span role="cell">${escapeHtml(current)}</span>
+          <span role="cell">${escapeHtml(added)}</span>
+          <span role="cell">${escapeHtml(removed)}</span>
         </div>`;
 }
 

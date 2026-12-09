@@ -15,6 +15,7 @@
     "test:regression": "playwright test --grep @regression",
     "test:a11y": "playwright test --config playwright.a11y.config.ts",
     "report": "playwright show-report",
+    "report:server": "tsx scripts/report-server.ts",
     "business-report": "npm run test:unit && tsx scripts/business-reporter.ts",
     "coverage:counts": "tsx scripts/coverage-counts.ts",
     "coverage:check": "tsx scripts/coverage-counts.ts --check",
