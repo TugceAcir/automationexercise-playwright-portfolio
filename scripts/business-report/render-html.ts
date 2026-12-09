@@ -4,6 +4,7 @@ import { REPORT_SCRIPT, RUNNER_SCRIPT } from './client-script';
 import { commandPath, shellQuote } from './commands';
 import { isScenarioIdTag, scenarioIdForScenario, type RunSummary } from './report-model';
 import { buildGherkinCsv, type EnrichedScenario } from './scenario-enrichment';
+import { compareWithPreviousRun, recentFullRuns, type ExecutionChange, type RunComparison } from './run-history';
 import { assessRunHealth, formatRate, MIN_VERIFIED_COVERAGE, RUN_HEALTH_LABEL, type RunHealth, type RunHealthStatus } from './run-health';
 import { REPORT_STYLES } from './styles';
 import { SUPPLEMENTAL_GHERKIN } from './supplemental-gherkin';
@@ -96,6 +97,7 @@ export function renderBusinessReportHtml(
   const executed = passed + flaky + failed + skipped;
   const effectivePassed = passed + flaky;
   const health = assessRunHealth({ ...summary, flaky });
+  const comparison = compareWithPreviousRun(summary, history, scenarios);
   const modules = summarizeModules(scenarios);
   const browsers = summarizeBrowsers(scenarios);
   const browserKeys = browsers.map((item) => item.browser);
@@ -194,7 +196,8 @@ export function renderBusinessReportHtml(
           <h2 id="print-trend-heading">Trend interpretation</h2>
           <div id="print-trend-body"></div>
         </section>
-        ${renderBusinessAreas(scenarios)}
+        ${renderBusinessAreas(scenarios, comparison)}
+        ${renderBusinessRecentRuns(history, comparison)}
         <section class="section business-section" id="business-review" aria-labelledby="business-followup-title">
           <div class="section-heading"><div><h2 id="business-followup-title" tabindex="-1">What to review</h2><p>Failed, skipped and retry-recovered checks from this run.</p></div><span class="section-count" id="business-review-count" aria-live="polite">${escapeHtml(reviewCountLabel)}</span></div>
           <div class="panel business-followup">
@@ -214,7 +217,7 @@ export function renderBusinessReportHtml(
 
     <div class="report-view" id="technical-report" role="tabpanel" aria-labelledby="technical-tab" tabindex="0" hidden>
     <nav class="report-nav" aria-label="Technical report sections">
-      <a href="#overview" aria-current="location">Run overview</a><a href="#coverage">Coverage &amp; performance</a><a href="#evidence">Scenario evidence</a><a href="#run-tests">Run tests</a>
+      <a href="#overview" aria-current="location">Run overview</a><a href="#run-history">Run history</a><a href="#coverage">Coverage &amp; performance</a><a href="#evidence">Scenario evidence</a><a href="#run-tests">Run tests</a>
     </nav>
     <section class="section" id="overview" aria-labelledby="overview-title">
       <div class="business-heading">
@@ -225,6 +228,8 @@ export function renderBusinessReportHtml(
         ${sharedMetricsHtml}
         ${renderScoringMethod(trend, summary, flaky)}
       </section>
+
+    ${renderTechnicalRunHistory(history, comparison)}
 
     <section class="section" id="coverage" aria-labelledby="coverage-title">
       <div class="section-heading"><div><h2 id="coverage-title">Coverage &amp; performance</h2><p>How each business area and browser performed.</p></div></div>
@@ -832,11 +837,11 @@ const AREA_STATUS: Record<AreaStatus, { label: string; rank: number }> = {
   healthy: { label: 'Healthy', rank: 4 }
 };
 
-type BusinessArea = { feature: string; status: AreaStatus; detail: string };
+type BusinessArea = { feature: string; status: AreaStatus; detail: string; change?: string };
 
 // One plain status per business area, worst first, so a business reader sees which
 // customer journeys were affected without reading the technical tables.
-export function summarizeBusinessAreas(scenarios: EnrichedScenario[]): BusinessArea[] {
+export function summarizeBusinessAreas(scenarios: EnrichedScenario[], comparison?: RunComparison): BusinessArea[] {
   const groups = new Map<string, EnrichedScenario[]>();
   for (const scenario of scenarios) {
     groups.set(scenario.feature, [...(groups.get(scenario.feature) ?? []), scenario]);
@@ -858,13 +863,14 @@ export function summarizeBusinessAreas(scenarios: EnrichedScenario[]): BusinessA
       ].filter(Boolean);
       const checks = `${items.length} browser ${plural(items.length, 'check')}`;
       const detail = parts.length ? `${checks}: ${parts.join(', ')}.` : `All ${checks} passed on the first attempt.`;
-      return { feature, status, detail };
+      const change = comparison?.state === 'compared' ? describeAreaChange(comparison.changes.filter((item) => item.scenario.feature === feature)) : undefined;
+      return change ? { feature, status, detail, change } : { feature, status, detail };
     })
     .sort((first, second) => AREA_STATUS[first.status].rank - AREA_STATUS[second.status].rank || first.feature.localeCompare(second.feature));
 }
 
-function renderBusinessAreas(scenarios: EnrichedScenario[]): string {
-  const areas = summarizeBusinessAreas(scenarios);
+function renderBusinessAreas(scenarios: EnrichedScenario[], comparison?: RunComparison): string {
+  const areas = summarizeBusinessAreas(scenarios, comparison);
   if (!areas.length) return '';
 
   const affected = areas.filter((area) => area.status !== 'healthy').length;
@@ -872,7 +878,7 @@ function renderBusinessAreas(scenarios: EnrichedScenario[]): string {
   const items = areas
     .map(
       (area) =>
-        `<li data-area-status="${area.status}"><div class="area-head"><strong>${escapeHtml(area.feature)}</strong><span class="area-status">${escapeHtml(AREA_STATUS[area.status].label)}</span></div><p>${escapeHtml(area.detail)}</p></li>`
+        `<li data-area-status="${area.status}"><div class="area-head"><strong>${escapeHtml(area.feature)}</strong><span class="area-status">${escapeHtml(AREA_STATUS[area.status].label)}</span></div><p>${escapeHtml(area.detail)}</p>${area.change ? `<p class="area-change">${escapeHtml(area.change)}</p>` : ''}</li>`
     )
     .join('');
 
@@ -880,6 +886,120 @@ function renderBusinessAreas(scenarios: EnrichedScenario[]): string {
           <div class="section-heading"><div><h2 id="business-areas-title">Business areas</h2><p>How each customer journey held up in this run.</p></div><span class="section-count">${escapeHtml(countLabel)}</span></div>
           <div class="panel business-areas"><ul class="area-list">${items}</ul></div>
         </section>`;
+}
+
+// Plain words for one area: only what moved since the previous full run.
+function describeAreaChange(changes: ExecutionChange[]): string | undefined {
+  const parts = describeChangeCounts(changes);
+  return parts.length ? `Since the previous run: ${parts.join(', ')}.` : undefined;
+}
+
+function describeChangeCounts(changes: ExecutionChange[]): string[] {
+  const count = (kind: ExecutionChange['kind']) => changes.filter((item) => item.kind === kind).length;
+  const fresh = count('new-failure');
+  const repeated = count('repeated-failure');
+  const fixed = count('fixed');
+  return [
+    fresh > 0 ? `${fresh} new ${plural(fresh, 'failure')}` : '',
+    repeated > 0 ? `${repeated} failed again` : '',
+    fixed > 0 ? `${fixed} fixed` : ''
+  ].filter(Boolean);
+}
+
+function describeRunExceptions(run: RunSummary): string {
+  const health = assessRunHealth(run);
+  const outages = run.environmentFailed ?? 0;
+  const parts = [
+    health.reviewFailed > 0 ? `${health.reviewFailed} ${health.reviewFailed === 1 ? 'failure needs' : 'failures need'} review` : '',
+    outages > 0 ? `${outages} demo-site ${plural(outages, 'outage')}` : '',
+    run.skipped > 0 ? `${run.skipped} skipped` : '',
+    (run.flaky ?? 0) > 0 ? `${run.flaky} passed on retry` : ''
+  ].filter(Boolean);
+  return parts.length ? parts.join(', ') : 'Every check passed first time';
+}
+
+// Two runs on the same day are told apart by their UTC time.
+function formatRunDate(run: RunSummary, runs: RunSummary[]): string {
+  const date = formatShortDate(run.generatedAt);
+  const sameDay = runs.filter((other) => other.generatedAt.slice(0, 10) === run.generatedAt.slice(0, 10)).length > 1;
+  return sameDay ? `${date}, ${run.generatedAt.slice(11, 16)} UTC` : date;
+}
+
+function renderBusinessRecentRuns(history: RunSummary[], comparison: RunComparison): string {
+  const runs = recentFullRuns(history);
+  if (!runs.length) return '';
+
+  const changeLine =
+    comparison.state === 'compared'
+      ? (() => {
+          const parts = describeChangeCounts(comparison.changes);
+          return `Since the previous full run on ${formatShortDate(comparison.previous.generatedAt)}: ${parts.length ? parts.join(', ') : 'no failures appeared, repeated or were fixed'}.`;
+        })()
+      : comparison.reason;
+  const items = runs
+    .map((run) => {
+      const health = assessRunHealth(run);
+      return `<li data-health="${health.status}"><time datetime="${escapeHtml(run.generatedAt)}">${escapeHtml(formatRunDate(run, runs))}</time><span class="run-chip">${escapeHtml(health.label)}</span><span class="run-note">${escapeHtml(describeRunExceptions(run))}</span></li>`;
+    })
+    .join('');
+
+  return `<section class="section business-section" id="business-recent-runs" aria-labelledby="business-recent-title">
+          <div class="section-heading"><div><h2 id="business-recent-title">Recent runs</h2><p>The last ${runs.length} complete ${plural(runs.length, 'regression')}, newest first.</p></div></div>
+          <div class="panel recent-runs"><p class="recent-change">${escapeHtml(changeLine)}</p><ul class="recent-list">${items}</ul></div>
+        </section>`;
+}
+
+const CHANGE_GROUPS: { kind: ExecutionChange['kind']; title: string; empty: string }[] = [
+  { kind: 'new-failure', title: 'New failures', empty: 'No execution started failing.' },
+  { kind: 'repeated-failure', title: 'Failed again', empty: 'No execution failed in both runs.' },
+  { kind: 'fixed', title: 'Fixed', empty: 'No earlier failure passed this time.' }
+];
+
+function renderTechnicalRunHistory(history: RunSummary[], comparison: RunComparison): string {
+  const runs = recentFullRuns(history);
+  const rows = runs
+    .map((run) => {
+      const health = assessRunHealth(run);
+      const outages = run.environmentFailed ?? 0;
+      return (
+        `<tr data-health="${health.status}"><th scope="row"><time datetime="${escapeHtml(run.generatedAt)}">${escapeHtml(formatRunDate(run, runs))}</time></th>` +
+        `<td><span class="run-chip">${escapeHtml(health.label)}</span></td>` +
+        `<td class="num">${formatRate(health.productPassRate)}</td><td class="num">${formatRate(health.verifiedCoverage)}</td><td class="num">${formatRate(health.flakeRate)}</td>` +
+        `<td class="num${health.reviewFailed > 0 ? ' bad' : ' zero'}">${health.reviewFailed}</td><td class="num${outages === 0 ? ' zero' : ''}">${outages}</td>` +
+        `<td class="num${(run.flaky ?? 0) === 0 ? ' zero' : ''}">${run.flaky ?? '–'}</td><td class="num${run.skipped === 0 ? ' zero' : ''}">${run.skipped}</td>` +
+        `<td class="num">${escapeHtml(formatDurationPlain(run.durationMs))}</td></tr>`
+      );
+    })
+    .join('');
+  const table = runs.length
+    ? `<table aria-label="Recent full regressions"><thead><tr><th scope="col">Run</th><th scope="col">Status</th><th scope="col" class="num">Product pass</th><th scope="col" class="num">Verified</th><th scope="col" class="num">Flake rate</th><th scope="col" class="num">Needs review</th><th scope="col" class="num">Outages</th><th scope="col" class="num">Retries</th><th scope="col" class="num">Skipped</th><th scope="col" class="num">Duration</th></tr></thead><tbody>${rows}</tbody></table>`
+    : '<p class="subtle">No full regression recorded yet.</p>';
+
+  const changesHtml =
+    comparison.state === 'compared'
+      ? `<div class="change-groups">${CHANGE_GROUPS.map((group) => {
+          const items = comparison.changes.filter((change) => change.kind === group.kind);
+          const list = items.length
+            ? `<ul>${items
+                .map(
+                  (change) =>
+                    `<li><code>${escapeHtml(change.key.split('|')[0])}</code> ${escapeHtml(browserLabel(change.scenario.browser))}<span class="change-cause">${change.kind === 'fixed' ? (change.environment ? 'Was a demo-site outage' : 'Was a failure needing review') : change.environment ? 'Demo-site outage' : 'Needs review'}</span></li>`
+                )
+                .join('')}</ul>`
+            : `<p class="subtle">${escapeHtml(group.empty)}</p>`;
+          return `<section data-change="${group.kind}"><h4>${escapeHtml(group.title)} <span>${items.length}</span></h4>${list}</section>`;
+        }).join('')}</div>`
+      : `<p class="subtle">${escapeHtml(comparison.reason)}</p>`;
+  const changeHeading = comparison.state === 'compared' ? `Changes since ${formatShortDate(comparison.previous.generatedAt)}` : 'Changes since the previous full run';
+
+  return `<section class="section" id="run-history" aria-labelledby="run-history-title">
+      <div class="section-heading"><div><h2 id="run-history-title">Run history</h2><p>The last ${runs.length || 'few'} full regressions, and what changed per browser execution.</p></div></div>
+      <div class="panel history-panel">
+        <div class="table-wrap">${table}</div>
+        <h3 class="changes-title">${escapeHtml(changeHeading)}</h3>
+        ${changesHtml}
+      </div>
+    </section>`;
 }
 
 function buildBusinessSummaryText(input: {

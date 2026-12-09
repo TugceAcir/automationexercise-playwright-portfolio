@@ -197,6 +197,26 @@ export const REPORT_STYLES = `
     [data-area-status="attention"] .area-status { color: #962f1e; background: #fff3f1; }
     [data-area-status="outage"] .area-status { color: #854126; background: #fdf1ea; }
     :is([data-area-status="unverified"], [data-area-status="retried"]) .area-status { color: #805609; background: #fffaf0; }
+    .area-list p.area-change { color: var(--ink); font-weight: 600; }
+    .run-chip { display: inline-block; border-radius: 999px; padding: 2px 9px; font-size: var(--type-small); font-weight: 650; white-space: nowrap; color: #136851; background: #eefaf6; }
+    [data-health="watch"] .run-chip { color: #805609; background: #fffaf0; }
+    :is([data-health="attention"], [data-health="at-risk"]) .run-chip { color: #962f1e; background: #fff3f1; }
+    [data-health="no-data"] .run-chip { color: var(--muted); background: var(--accent-soft); }
+    .recent-change { font-weight: 600; margin-bottom: 6px; }
+    .recent-list { list-style: none; padding: 0; }
+    .recent-list li { display: grid; grid-template-columns: 170px 150px minmax(0, 1fr); align-items: center; gap: 12px; padding: 7px 1px; font-size: var(--type-small); }
+    .recent-list li + li { border-top: 1px solid var(--line); }
+    .recent-list .run-chip { justify-self: start; }
+    .recent-list .run-note { color: var(--muted); }
+    .history-panel table { min-width: 760px; }
+    .history-panel th[scope="row"], .history-panel td { white-space: nowrap; }
+    .history-panel .changes-title { font-size: var(--type-panel); margin: 16px 0 8px; }
+    .change-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+    .change-groups h4 { font-size: var(--type-label); margin-bottom: 6px; }
+    .change-groups h4 span { color: var(--muted); font-weight: 500; margin-inline-start: 4px; }
+    .change-groups ul { list-style: none; padding: 0; display: grid; gap: 4px; font-size: var(--type-small); }
+    .change-groups li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+    .change-cause { color: var(--muted); }
     .outcome-track { display: flex; gap: 2px; height: 11px; border-radius: 5px; overflow: hidden; margin-block: 15px 9px; background: #ede8f6; }
     .outcome-track > span { min-width: 4px; }
     .mark-passed { background-color: var(--passed); }
@@ -353,6 +373,9 @@ export const REPORT_STYLES = `
       .runner-workspace { grid-template-columns: minmax(0,1fr); }
       .review-cases { grid-template-columns: minmax(0,1fr); }
       .area-list { grid-template-columns: minmax(0,1fr); }
+      .change-groups { grid-template-columns: minmax(0,1fr); }
+      .recent-list li { grid-template-columns: minmax(0,1fr) auto; }
+      .recent-list .run-note { grid-column: 1 / -1; }
       .area-list li + li { border-top: 1px solid var(--line); }
       .review-detail { grid-template-columns: minmax(0,1fr); }
       .report-tabs button { flex: 1; gap: 6px; padding: 10px 9px; text-align: left; }
@@ -391,7 +414,8 @@ export const REPORT_STYLES = `
       .section-heading { break-after: avoid; }
       .overview-grid, .coverage-grid { grid-template-columns: minmax(0,1.45fr) minmax(0,1fr); gap: 8px; }
       .coverage-grid .side-stack { grid-template-columns: minmax(0,1fr); gap: 8px; }
-      .coverage-grid .table-wrap table { min-width: 0; }
+      .coverage-grid .table-wrap table, .history-panel table { min-width: 0; }
+      .history-panel th[scope="row"], .history-panel td { white-space: normal; }
       .metrics { grid-template-columns: repeat(5,minmax(0,1fr)); }
       .metrics.business-metrics { grid-template-columns: repeat(4,minmax(0,1fr)); }
       .metrics > div { border-bottom: 0; }
@@ -403,6 +427,7 @@ export const REPORT_STYLES = `
       .business-content { line-height: 1.29; }
       .business-content .metrics > div { padding-block: 6px; }
       .business-content .metrics dd { font-size: 25px; }
+      .metrics dd.status-value, .business-content .metrics dd.status-value { font-size: 18px; }
       .business-content .overview-grid { margin-top: 8px; }
       .business-content .overview-grid .panel { padding-block: 6px; }
       .business-content .outcome-action { padding-block: 3px; }

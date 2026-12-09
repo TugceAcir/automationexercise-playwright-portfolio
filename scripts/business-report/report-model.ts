@@ -1,5 +1,6 @@
 import type { PlaywrightResultStatus } from '../types/playwright-json';
 import type { FailureCauseGroup } from '../../shared/demo-site-classification';
+import type { ExecutionException } from './run-history';
 
 export type ScenarioStatus = PlaywrightResultStatus;
 
@@ -43,6 +44,10 @@ export type RunSummary = {
   // Optional because history recorded before this field existed has no scope;
   // `readHistory()` backfills those entries from `total`.
   scope?: RunScope;
+  // Executions that were not a first-time pass, kept so the next run can report what
+  // changed. Written when `appendHistory` strips a row's scenarios; absent on rows
+  // stripped before it existed, which therefore cannot be compared against.
+  exceptions?: ExecutionException[];
   scenarios: ScenarioResult[];
 };
 
