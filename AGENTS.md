@@ -174,7 +174,7 @@ Last generated UI E2E suite snapshot: 71 scenarios. Cross-browser execution runs
 | Navigation | 3 |
 | Product Discovery | 13 |
 <!-- coverage:end -->
-- Current UI citation, verified 2026-12-01: push-triggered full-regression run [`46649136551`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/46649136551) on `8c8ce6e` (2026-12-01, the #80 merge) read `213 passed (44.3m)` bare, with accessibility `7 passed (1.3m)`, and the whole log carries no `retry #` and no failure mark. It is the first bare run at 71 scenarios / 213 executions and the first CI run of `@A11Y006`/`@A11Y007`.
+- Current UI citation, verified 2026-12-09: push-triggered full-regression run [`48369225412`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/48369225412) on `907140a` (2026-12-09, the #85 merge) read `213 passed (47.5m)` bare, with accessibility `7 passed (1.5m)`, and the whole log carries no `retry #` and no failure mark. It is the first bare run after the dashboard redesign (#84), the run-status ratios (#86), run history (#87) and the `@PROD005` environment fix (#85); the four full regressions merged earlier that day all passed but with retries, so none is cited.
 - Earlier citations, milestone runs and runs deliberately not cited are in [`docs/evidence-log.md`](docs/evidence-log.md).
 <!-- api-coverage:start -->
 Last generated API contract snapshot: 17 scenarios in two non-browser suites - 13 read-only, and 4 account-lifecycle scenarios that write only to generated accounts. These are not part of the UI browser-scenario totals.
@@ -188,7 +188,7 @@ Last generated API contract snapshot: 17 scenarios in two non-browser suites - 1
 | Product Search | 3 |
 | Unsupported Methods | 3 |
 <!-- api-coverage:end -->
-- Current API citation, verified 2026-12-01: automatic run [`46657375736`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/46657375736) on `8c8ce6e`, started by `workflow_run` after the UI citation above. Read suite `13 passed (4.7s)` bare, job summary `| 13 | 0 | 0 | 0 |`; lifecycle `4 passed (4.8s)` bare, job summary `| 4 | 0 | 0 | 0 |`; no `retry #` in the log. Step 14 `Run account lifecycle suite` concluded `success`, and the cleanup section reads `Run 13e15a00-d019-49a0-9826-d5c55e6854ee: 4 account(s) attempted, 4 deletion(s) proven, 0 leftover(s)`. API results are informational and never enter the dashboard.
+- Current API citation, verified 2026-12-09: automatic run [`48380152214`](https://github.com/TugceAcir/automationexercise-playwright-portfolio/actions/runs/48380152214) on `907140a`, started by `workflow_run` after the UI citation above. Read suite `13 passed (4.0s)` bare, job summary `| 13 | 0 | 0 | 0 |`; lifecycle `4 passed (7.2s)` bare, job summary `| 4 | 0 | 0 | 0 |`; no `retry #` in the log. Step 14 `Run account lifecycle suite` concluded `success`, and the cleanup section reads `Run 307a60bd-57f9-4616-84f4-a8c601ba37fa: 4 account(s) attempted, 4 deletion(s) proven, 0 leftover(s)`. API results are informational and never enter the dashboard.
 
 #### Citation rules
 
