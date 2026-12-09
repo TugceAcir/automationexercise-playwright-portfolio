@@ -1,3 +1,4 @@
 import { buildBusinessReport } from './business-report/core';
 
-void buildBusinessReport();
+const fromHistory = process.argv.includes('--from-history');
+void buildBusinessReport({ fromHistory });
