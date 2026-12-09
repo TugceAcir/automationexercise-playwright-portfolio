@@ -5,6 +5,7 @@ import { HISTORY_LIMIT } from './history-recovery';
 import { cleanTitle, extractTags, featureFromFile, normalizeFilePath, type RunSummary, type ScenarioResult } from './report-model';
 import { buildGherkinCsv, enrichScenarios } from './scenario-enrichment';
 import { assessRunHealth } from './run-health';
+import { exceptionsForRun } from './run-history';
 import { deriveFlakyCount, resolveRunScope, summarizeRun } from './scoring';
 import { readAccessibilitySummary } from './accessibility';
 import { renderBusinessReportHtml, type TrendSummary } from './render-html';
@@ -154,7 +155,13 @@ export function appendHistory(summary: RunSummary, previous: RunSummary[]): RunS
   // Only the newest entry needs its scenarios: `readLatestSavedRun()` reads that one.
   // Dropping the rest keeps history.json small enough to stay readable. HISTORY_LIMIT is
   // shared with the cache-miss merge so a recovery can never grow the file past this.
-  return nextHistory.slice(-HISTORY_LIMIT).map((run, index, all) => (index === all.length - 1 ? run : { ...run, scenarios: [] }));
+  // A stripped row keeps its non-passing executions, so the run after it can still say
+  // which failures are new, repeated or fixed.
+  return nextHistory.slice(-HISTORY_LIMIT).map((run, index, all) => {
+    if (index === all.length - 1) return run;
+    const exceptions = exceptionsForRun(run);
+    return { ...run, scenarios: [], ...(exceptions ? { exceptions } : {}) };
+  });
 }
 
 function readLatestSavedRun(): RunSummary | undefined {
