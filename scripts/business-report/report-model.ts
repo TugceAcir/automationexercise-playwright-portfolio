@@ -1,5 +1,6 @@
 import type { PlaywrightResultStatus } from '../types/playwright-json';
 import type { FailureCauseGroup } from '../../shared/demo-site-classification';
+import type { ExecutionException } from './run-history';
 
 export type ScenarioStatus = PlaywrightResultStatus;
 
@@ -33,11 +34,20 @@ export type RunSummary = {
   // number exactly from counts already stored. A row it cannot vouch for keeps no flaky
   // count at all: "not recorded" and "none" are different claims and must not render alike.
   flaky?: number;
+  // Failed `@smoke` scenarios not classified as environment. Optional because rows
+  // written before it was recorded cannot know it: absent means unknown, never zero.
+  smokeReviewFailed?: number;
   durationMs: number;
+  // The retired 0-100 score. Still written so history stays readable by older report
+  // code and a rollback; the report itself now shows the run status from `run-health.ts`.
   confidenceScore: number;
   // Optional because history recorded before this field existed has no scope;
   // `readHistory()` backfills those entries from `total`.
   scope?: RunScope;
+  // Executions that were not a first-time pass, kept so the next run can report what
+  // changed. Written when `appendHistory` strips a row's scenarios; absent on rows
+  // stripped before it existed, which therefore cannot be compared against.
+  exceptions?: ExecutionException[];
   scenarios: ScenarioResult[];
 };
 
