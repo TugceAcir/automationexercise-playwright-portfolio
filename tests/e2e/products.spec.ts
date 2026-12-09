@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/pages.fixture';
-import { expectHealthyDemoPage, reloadDemoPage } from '../../pages/app-navigation';
+import { expectHealthyDemoPage, gotoDemoPage, reloadDemoPage } from '../../pages/app-navigation';
 import { products } from '../../test-data/products';
 import { createTestUser } from '../../test-data/user.factory';
 
@@ -61,7 +61,7 @@ test.describe('Product discovery', () => {
   });
 
   test('@PROD005 @products @negative invalid product detail route does not show a valid product identity', async ({ page }) => {
-    await page.goto('/product_details/999999', { waitUntil: 'domcontentloaded' });
+    await gotoDemoPage(page, '/product_details/999999');
 
     const productInformation = page.locator('.product-information');
     await expect(productInformation).toBeVisible();
