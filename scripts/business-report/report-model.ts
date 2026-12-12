@@ -52,9 +52,10 @@ export type RunSummary = {
 };
 
 export function featureFromFile(file = '', title = ''): string {
-  const normalizedFile = normalizeFilePath(file).toLowerCase();
-  const source = `${normalizedFile} ${title}`.toLowerCase();
-  const feature = featureFromSource(normalizedFile) ?? featureFromSource(source);
+  // Only the file name may decide the area. CI passes absolute paths, and matching the
+  // whole of `/home/runner/...` would file every later area under Home Experience.
+  const fileName = (normalizeFilePath(file).split('/').at(-1) ?? '').toLowerCase();
+  const feature = featureFromSource(fileName) ?? featureFromSource(title.toLowerCase());
 
   if (feature) return feature;
   return 'General';

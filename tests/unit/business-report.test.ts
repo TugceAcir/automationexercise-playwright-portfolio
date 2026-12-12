@@ -123,6 +123,25 @@ test('feature is derived from the spec file path', () => {
   assert.equal(featureFromFile('tests/e2e/unknown.spec.ts'), 'General');
 });
 
+test('business area comes from the file name, not from the folders above it', () => {
+  const areas = {
+    auth: 'Authentication',
+    cart: 'Cart',
+    category: 'Category',
+    checkout: 'Checkout',
+    contact: 'Support',
+    home: 'Home Experience',
+    navigation: 'Navigation',
+    products: 'Product Discovery',
+    unknown: 'General'
+  };
+
+  for (const [spec, area] of Object.entries(areas)) {
+    assert.equal(featureFromFile(`/home/runner/work/repo/repo/tests/e2e/${spec}.spec.ts`), area);
+    assert.equal(featureFromFile(`C:\\home\\repo\\tests\\e2e\\${spec}.spec.ts`), area);
+  }
+});
+
 test('known scenario ids resolve to a Gherkin Feature/Scenario block', () => {
   const gherkin = gherkinForScenario(buildScenario());
   assert.ok(gherkin?.startsWith('Feature: Cart'));
